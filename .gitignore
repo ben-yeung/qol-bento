@@ -3,3 +3,4 @@ __pycache__/
 *.vpk
 dev/bundle.js
 dev/art/
+dist/

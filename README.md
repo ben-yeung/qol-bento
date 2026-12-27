@@ -16,7 +16,7 @@ It is unofficial and not approved by Valve, so use it at your own risk.
 
 ## Install
 
-1. [Build](#build) `qol_bento_dir.vpk` and close Deadlock.
+1. Download `qol_bento_dir.vpk` from the [latest release](https://github.com/ben-yeung/qol-bento/releases/latest) and close Deadlock.
 2. Add the file with a Deadlock mod manager, or copy it into `game\citadel\addons` as `pakNN_dir.vpk` with a free number.
    Copying by hand needs a `gameinfo.gi` that already loads addons.
 
@@ -33,7 +33,9 @@ Mods cannot write files, so settings are kept in the game's own browser storage 
 Your settings are never sent anywhere, but GitHub hosts the page and sees an ordinary page request.
 If the page cannot be reached, settings last until you close the game.
 
-## Build
+## Develop
+
+### Build
 
 You need Windows, Deadlock, Python 3.13 and [Git for Windows](https://gitforwindows.org/).
 
@@ -45,7 +47,7 @@ Add `--settings "CODE"` to use your exported settings as the defaults.
 Rebuild after game updates that change the minimap.
 If items or heroes changed, first run `update_counters.py` with the same game folder.
 
-## Develop
+### Code and tests
 
 | Path | Contents |
 | --- | --- |
@@ -73,6 +75,17 @@ python -m http.server 8765 --bind 127.0.0.1
 
 Installed mods load `https://ben-yeung.github.io/qol-bento/storage.html`, so keep that address and its message format working.
 GitHub Pages serves the top-level `storage.html`, which must match `docs/storage.html`.
+
+### Release
+
+```powershell
+python release.py v5
+```
+
+This tests and builds the current `main`, then uploads it as a draft release that only you can see.
+The version must match `VERSION` in `src/core.js`.
+Test `dist/qol_bento_dir.vpk` in the game before publishing the draft on GitHub.
+It needs the [GitHub CLI](https://cli.github.com/), signed in.
 
 ## License and credits
 
