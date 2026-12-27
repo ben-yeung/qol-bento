@@ -1,0 +1,19 @@
+QoL Bento
+Copyright 2026 Ben Yeung
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This project includes work adapted from QOLLOCK (QoL Lock)
+https://github.com/civo7/QOLLOCK
+Original QOLLOCK contributions are licensed under the Apache License, Version 2.0.
+QOLLOCK's maintainers include civo, BreadRollius, bytenode and Predi_i.
+What was adapted: matching minimap icons to top-bar players, and reading health
+from the top bar, in src/minimap_health_bars.js and src/hud.js. Both were changed.
+
+QOLLOCK credits "Minimap Health Rings" by pig2110 (https://gamebanana.com/mods/725445)
+for the idea of matching icons to players by their shared entity number.
+
+Deadlock and its game resources belong to Valve and are not covered by this license.
+This repository contains no game files. The built .vpk contains a modified copy of
+Valve's minimap layout, which is why it is not included here.
+QoL Bento is not affiliated with or endorsed by Valve or QOLLOCK.
