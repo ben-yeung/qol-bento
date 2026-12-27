@@ -20,7 +20,12 @@ It is unofficial and not approved by Valve, so use it at your own risk.
 2. Add the file with a Deadlock mod manager, or copy it into `game\citadel\addons` as `pakNN_dir.vpk` with a free number.
    Copying by hand needs a `gameinfo.gi` that already loads addons.
 
-It conflicts with other mods that replace the minimap layout (`hud_minimap`).
+## Compatibility
+
+QoL Bento is tested to work alongside [QoL Lock](https://github.com/civo7/QOLLOCK), but not every combination of settings is guaranteed to work.
+Where both mods change the same thing, such as minimap health bars, turn it on in only one of them.
+
+It may conflict with other mods that replace the minimap layout (`hud_minimap`).
 
 ## Saved settings
 
