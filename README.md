@@ -1,4 +1,4 @@
-# QoL Bento
+# <img src="images/bento.svg" width="36" height="36" align="center" alt=""> QoL Bento
 
 A small HUD mod for Deadlock with its own in-game settings window.
 
