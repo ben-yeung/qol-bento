@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+<title>QoL Bento storage</title>
+</head>
+<body>
+<p>QoL Bento opens this page inside Deadlock to remember its settings. They are kept in the game's own browser storage on your PC and are never sent anywhere.</p>
+<script>
+// Protocol, all through the page's own address and title:
+//   page -> mod   title "QB_READY:<token>:<saved code>"   once per load
+//   mod  -> page  #<token>:<number>:<code>                 save this code
+//   page -> mod   title "QB_SAVED:<number>" or "QB_ERROR:<number>"
+// The token is new on every load and only visible in this page's title, so no
+// other site can overwrite the settings by linking here.
+(function () {
+    "use strict";
+    var KEY = "qol-bento.settings", CODE = /^QB1(;[A-Za-z0-9.]+=[A-Za-z0-9#.]+)*$/, MAX = 4000;
+    if (window.top !== window.self) return;
+    var valid = function (code) { return typeof code === "string" && code.length <= MAX && CODE.test(code); };
+    var token, saved;
+    try {
+        token = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (byte) { return ("0" + byte.toString(16)).slice(-2); }).join("");
+        saved = localStorage.getItem(KEY);
+        localStorage.setItem(KEY + ".probe", "1");
+        localStorage.removeItem(KEY + ".probe");
+    } catch (error) {
+        document.title = "QB_ERROR:0";
+        return;
+    }
+    window.addEventListener("hashchange", function () {
+        var match = /^#([0-9a-f]{32}):(\d+):(.*)$/.exec(location.hash);
+        if (!match || match[1] !== token) return;
+        try {
+            var code = decodeURIComponent(match[3]);
+            if (!valid(code)) throw new Error("not a settings code");
+            localStorage.setItem(KEY, code);
+            document.title = "QB_SAVED:" + match[2];
+        } catch (error) {
+            document.title = "QB_ERROR:" + match[2];
+        }
+    });
+    document.title = "QB_READY:" + token + ":" + (valid(saved) ? saved : "");
+})();
+</script>
+</body>
+</html>

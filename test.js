@@ -9,9 +9,12 @@ function build(...args) {
 }
 const baked = build("--settings", "QB1;mhb.width=150;mhb.allyColor=#00FF00"), source = build();
 
+// Counts what the script asks of the engine; that is where the time goes.
+const engine = { calls: 0 };
+const counted = o => new Proxy(o, { get(t, k) { engine.calls++; return t[k]; }, set(t, k, v) { engine.calls++; t[k] = v; return true; } });
 class Panel {
     constructor(type, parent, id = "", classes = "") {
-        Object.assign(this, { paneltype: type, parent, id, kids: [], ints: {}, attrs: {}, style: {}, visible: true, valid: true });
+        Object.assign(this, { paneltype: type, parent, id, kids: [], ints: {}, attrs: {}, style: counted({}), visible: true, valid: true });
         this.classes = new Set(classes.split(" ").filter(Boolean));
         if (parent) parent.kids.push(this);
     }
@@ -36,32 +39,41 @@ class Panel {
     DeleteAsync() { this.kill(); this.parent.kids = this.parent.kids.filter(k => k !== this); }
     kill() { this.valid = false; this.kids.forEach(k => k.kill()); }
 }
+for (const name of ["IsValid", "Children", "FindChild", "GetParent", "BHasClass", "GetAttributeInt", "GetAttributeString", "SetAttributeString", "FindChildrenWithClassTraverse"]) {
+    const real = Panel.prototype[name]; Panel.prototype[name] = function (...a) { engine.calls++; return real.apply(this, a); };
+}
+for (const name of ["actualxoffset", "actualyoffset", "actuallayoutwidth", "actuallayoutheight", "text"]) {
+    Object.defineProperty(Panel.prototype, name, { get() { engine.calls++; return this["_" + name]; }, set(v) { engine.calls++; this["_" + name] = v; }, configurable: true });
+}
 const nest = (p, ...ids) => ids.reduce((q, id) => new Panel("Panel", q, id), p);
 
-function setup() {
+function setup(browser = { go() {} }) {
     const hud = new Panel("CitadelHud", null, "Hud"), core = new Panel("Panel", hud, "", "HudCore");
     const menu = new Panel("CitadelHudEscapeMenu", hud, "EscapeMenu"), inner = nest(menu, "LeftStripe", "Menu");
     const changeHero = new Panel("Button", inner, "changehero"), options = new Panel("Panel", inner, "SubOptions");
     new Panel("Panel", options, "Feedback"); nest(options, "GameSettingsRow", "settings"); new Panel("Button", options, "quit");
     const map = nest(core, "gameplay_hud", "minimap_container", "HudMinimapContainer", "hud_minimap");
     Object.assign(map, { actuallayoutwidth: 400, actuallayoutheight: 400 });
-    const teams = nest(core, "TopBar", "TeamsContainer"), queue = [], log = [], clock = { now: 0 };
+    const teams = nest(core, "TopBar", "TeamsContainer"), queue = [], timers = [], log = [], clock = { now: 0 };
     const roster = { enemy: nest(teams, "TeamEnemy", "PlayerContents", "PlayersContainer"), friend: nest(teams, "TeamFriendly", "PlayerContents", "PlayersContainer") };
-    const $ = { Localize: t => ({ "#upgrade_containment": "Slowing Hex", "#upgrade_capacitor": "Capacitor", "#upgrade_aoe_root": "Vortex Web", "#upgrade_phantom_strike": "Phantom Strike" })[t] || t, GetContextPanel: () => map, Msg: m => log.push(m), Schedule: (_, f) => queue.push(f), CreatePanel: (t, p, id, a = {}) => Object.assign(new Panel(t, p, id), a.text === undefined ? {} : { text: a.text }) };
+    const $ = { Localize: t => ({ "#upgrade_containment": "Slowing Hex", "#upgrade_capacitor": "Capacitor", "#upgrade_aoe_root": "Vortex Web", "#upgrade_phantom_strike": "Phantom Strike" })[t] || t, GetContextPanel: () => map, Msg: m => log.push(m), Schedule: (s, f) => s < 0.2 ? queue.push(f) : timers.push([clock.now + s * 1000, f]),
+        RegisterEventHandler: (name, p, f) => { assert.equal(name, "HTMLTitle"); p.onTitle = t => f(p, t); }, CreatePanel: (t, p, id, a = {}) => t === "CitadelHTMLPanel" ? Object.assign(new Panel(t, p, id), { SetURL(u) { browser.go(this, u); } }) : Object.assign(new Panel(t, p, id), a.text === undefined ? {} : { text: a.text }) };
     return {
         hud, menu, options, changeHero,
         open() { hud.classes.add("ShowEscapeMenu"); options.FindChild("QoLBentoRow").kids[0].fire("onactivate"); this.step(); return this.win(); },
         expand(title) { this.win().all().find(p => p.text === title).parent.fire("onactivate"); this.step(); },
         toggle(title) { this.win().all().find(p => p.text === title).parent.parent.kids[1].kids[0].fire("onactivate"); this.step(); },
         edit() { this.open(); this.expand("Minimap Health Bars"); },
-        tool(n) { this.win().kids[0].kids[1].kids[n].fire("onactivate"); this.step(); return this.win().all().find(p => p.paneltype === "TextEntry" && p.focused); },
+        tool(n) { this.win().kids[0].kids[1].kids[n + 1].fire("onactivate"); this.step(); return this.win().all().find(p => p.paneltype === "TextEntry" && p.focused); },
         win: () => menu.FindChild("QoLBentoWindow"),
         // The controls of the nth setting row with this label.
         row(name, n = 0) { return this.win().all().filter(p => p.paneltype === "Label" && p.text === name && p.parent.kids[0] === p && p.parent.kids.length > 1)[n].parent.kids.slice(1); },
         click(name, text, n) { this.row(name, n).find(p => p.kids[0]?.text === text).fire("onactivate"); this.step(); },
         code() { return hud.attrs.QoLBentoSettings; },
+        wait(s) { clock.now += s * 1000; timers.filter(t => t[0] <= clock.now).forEach(t => { timers.splice(timers.indexOf(t), 1); t[1](); }); this.step(); },
         map, log, queue, clock, run(source_ = source) { vm.runInNewContext(source_, { $, Date: { now: () => clock.now } }); },
-        step(n = 1) { while (n--) queue.splice(0).forEach(f => f()); },
+        frame(n = 1) { while (n--) queue.splice(0).forEach(f => f()); },
+        step(n = 1) { this.frame(n * 4); },
         card(entity, pct, side = "enemy", cls = "HealthVisible", viaAttr = false) {
             const slot = new Panel("CitadelHudTopBarPlayer", roster[side], "", cls);
             const hero = nest(slot, "PlayerDetailsContainer", "HeroContents");
@@ -169,7 +181,7 @@ test("a hidden player's health and position are never read, and nothing is logge
         trap(fill.style, "clip"); fill.GetAttributeString = () => { reads.push("attr"); return ""; };
         trap(i, "actualxoffset"); trap(i, "actualyoffset"); trap(i.style, "position");
         h.run(); h.step(400);
-        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v2\n"]);
+        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v3\n"]);
     }
 });
 
@@ -184,10 +196,10 @@ test("no bars before the match is live, then they appear", () => {
     const h = setup(), hud = h.map.parent.parent.parent.parent.parent; assert.equal(hud.id, "Hud");
     h.card(1, 80, "friend"); const i = h.icon(1, "active friend");
     hud.classes.add("GameStatePreGameWait"); h.run(); h.step(5); assert.equal(shown(i), null);
-    hud.classes.delete("GameStatePreGameWait"); hud.classes.add("GameStateInProgress"); h.step();
+    hud.classes.delete("GameStatePreGameWait"); hud.classes.add("GameStateInProgress"); h.step(4);
     assert.deepEqual(shown(i), ["80%", WHITE]);
-    hud.classes.add("GameStatePreGame"); h.step(); assert.equal(shown(i), null);
-    hud.classes.delete("GameStatePreGame"); h.step(); assert.deepEqual(shown(i), ["80%", WHITE]);
+    hud.classes.add("GameStatePreGame"); h.step(4); assert.equal(shown(i), null);
+    hud.classes.delete("GameStatePreGame"); h.step(4); assert.deepEqual(shown(i), ["80%", WHITE]);
 });
 
 test("colour follows the icon's side even when the top bar groups are swapped", () => {
@@ -230,7 +242,7 @@ function match() { // one ally at 80%, one critical ally, one enemy at 60%, one 
 test("menu row sits above the game's Settings row, once, next to QoL Lock's", () => {
     const h = setup(); const lock = nest(h.options, "QoLLockRow"); h.run(); h.step(100);
     assert.deepEqual(h.options.kids.map(k => k.id), ["Feedback", "QoLBentoRow", "GameSettingsRow", "quit", "QoLLockRow"]);
-    vm.runInNewContext(source, { $: { GetContextPanel: () => h.map, Msg() {}, Schedule() {}, CreatePanel: (t, p, id, a) => Object.assign(new Panel(t, p, id), a) }, Date });
+    vm.runInNewContext(source, { $: { GetContextPanel: () => h.map, Msg() {}, Schedule() {}, RegisterEventHandler() {}, CreatePanel: (t, p, id, a) => Object.assign(new Panel(t, p, id), { SetURL() {} }, a) }, Date });
     assert.equal(h.options.kids.filter(k => k.id === "QoLBentoRow").length, 1); assert.ok(lock.valid); noErrors(h);
 });
 
@@ -331,7 +343,7 @@ function shop(own = "friend") {
     h.hero = (id, side, cls) => { const c = h.card(100 + id, 90, side, cls); const area = nest(c.hero, "HeroImageArea"); nest(new Panel("Panel", area, "", "HeroIconContainer"), "HeroBadge").heroid = id; return c; };
     h.item = name => { const c = new Panel("CitadelShopMod", list, "", "mod_view"); new Panel("Label", nest(c, "background"), "", "modName").text = name; return c; };
     h.badge = c => c.FindChild("QoLBentoCounter")?.kids[0].text ?? null;
-    h.hero(1, own, "LocalPlayer"); h.hero(3, own); h.hud.classes.add("gShopOpen"); h.other = other; h.shopPanel = panel;
+    h.hero(1, own, "LocalPlayer"); h.hero(3, own); panel.classes.add("gShopOpen"); h.other = other; h.shopPanel = panel;
     return h;
 }
 
@@ -364,4 +376,101 @@ test("the tooltip check is logged once per item", () => {
     const h = shop(); h.hero(6, h.other); const a = h.item("Slowing Hex"); a.hovered = true; h.run();
     nest(nest(h.hud, "Tooltip", "DisabledEnemyAbilitiesList"), "entry"); h.step(200);
     assert.deepEqual(h.log.filter(l => /tooltip/.test(l)), ["[QoLBento] shop: upgrade_containment badge 1, tooltip 1\n"]); assert.ok(h.log.length < 15);
+});
+
+// ---- Saving ------------------------------------------------------------------
+// The real storage page on a fake browser whose storage outlives the game.
+const pageScript = fs.readFileSync(path.join(__dirname, "docs", "storage.html"), "utf8").match(/<script>([\s\S]*)<\/script>/)[1];
+function browser(data = {}) {
+    const b = { data, online: true, loads: 0, saves: 0, blocked: false };
+    b.go = (panel, url) => {
+        const [base, hash] = url.split(/#(.*)/s); if (!b.online) return;
+        if (hash === undefined) {
+            b.loads++; const on = {}, window = { addEventListener: (n, f) => on[n] = f }; window.top = window.self = window;
+            const document = { set title(t) { panel.onTitle(t); panel.onTitle(t); } }; // the game repeats titles
+            const localStorage = { getItem: k => data[k] ?? null, setItem(k, v) { if (b.blocked) throw new Error("blocked"); data[k] = v; }, removeItem: k => delete data[k] };
+            b.page = { base, location: { hash: "" }, on };
+            vm.runInNewContext(pageScript, { window, document, localStorage, location: b.page.location, crypto: require("node:crypto").webcrypto, Uint8Array });
+        } else { assert.equal(base, b.page.base); b.saves++; b.page.location.hash = "#" + hash; b.page.on.hashchange(); }
+    };
+    return b;
+}
+const KEY = "qol-bento.settings";
+const play = b => { const h = setup(b); h.card(1, 80, "friend"); h.i = h.icon(1, "active friend"); h.run(); h.edit(); return h; };
+const says = (h, t) => h.win().all().some(p => p.text === t);
+
+test("settings come back after the game is closed", () => {
+    const b = browser(), h = play(b); assert.ok(says(h, "Saved") || says(h, "Saving...")); h.wait(1);
+    h.click("Width", "+"); h.click("Width", "+"); h.toggle("Shop Counter Badges"); assert.ok(says(h, "Saving...")); const before = b.saves;
+    h.wait(1); assert.ok(says(h, "Saved")); assert.equal(b.saves, before + 1); // one save for quick changes
+    assert.equal(b.data[KEY], "QB1;mhb.width=130;ctr.on=0");
+    const next = play(b); assert.equal(next.code(), "QB1;mhb.width=130;ctr.on=0"); assert.ok(says(next, "Saved"));
+    next.win().all().find(p => p.text === "Reset To Defaults").parent.fire("onactivate"); next.wait(1); assert.equal(b.data[KEY], "QB1;ctr.on=0");
+    const entry = next.tool(0); entry.text = "QB1;mhb.gap=10"; entry.fire("oninputsubmit"); next.wait(1); assert.equal(b.data[KEY], "QB1;mhb.gap=10");
+    noErrors(h); noErrors(next);
+});
+
+test("changes made while loading are kept, without losing the saved rest", () => {
+    const b = browser({ [KEY]: "QB1;mhb.width=150;mhb.height=40" }); b.online = false; const h = play(b);
+    assert.ok(says(h, "Loading saved settings...")); h.click("Width", "-"); b.online = true; h.wait(21); h.wait(1);
+    assert.equal(b.data[KEY], "QB1;mhb.width=100;mhb.height=40"); assert.equal(h.code(), b.data[KEY]); noErrors(h);
+});
+
+test("this session's settings win over older saved ones", () => {
+    const b = browser({ [KEY]: "QB1;mhb.width=150" }), h = setup(b); h.hud.attrs.QoLBentoSettings = "QB1;mhb.width=90"; h.run(); h.wait(1);
+    assert.equal(h.code(), "QB1;mhb.width=90"); assert.equal(b.data[KEY], "QB1;mhb.width=90");
+});
+
+test("everything still works when the page is unreachable or storage is blocked", () => {
+    const off = browser(); off.online = false; const h = play(off); h.click("Width", "+"); for (let n = 0; n < 6; n++) h.wait(21);
+    assert.ok(says(h, "Not saved: storage page unreachable")); assert.equal(h.code(), "QB1;mhb.width=120"); assert.ok(shown(h.i)); noErrors(h);
+    const blocked = browser(); blocked.blocked = true; const k = play(blocked); assert.ok(says(k, "Not saved: storage page unreachable")); assert.ok(shown(k.i)); noErrors(k);
+    const lost = browser(), l = play(lost); l.wait(1); lost.online = false; l.click("Width", "+"); for (let n = 0; n < 6; n++) l.wait(6);
+    assert.ok(says(l, "Not saved: storage page unreachable")); lost.online = true; l.click("Width", "+"); l.wait(1); assert.equal(lost.data[KEY], "QB1;mhb.width=130");
+});
+
+test("the page refuses other sites and anything that is not a settings code", () => {
+    const b = browser({ [KEY]: "<script>" }), titles = []; b.go({ onTitle: t => titles.push(t) }, "x"); assert.match(titles[0], /^QB_READY:[0-9a-f]{32}:$/);
+    const token = titles[0].split(":")[1], send = hash => { titles.length = 0; b.page.location.hash = hash; b.page.on.hashchange(); return titles[0]; };
+    assert.equal(send("#" + "0".repeat(32) + ":1:QB1"), undefined); assert.equal(send("#junk"), undefined);
+    assert.equal(send("#" + token + ":2:hello"), "QB_ERROR:2"); assert.equal(send("#" + token + ":3:QB1" + ";a=1".repeat(2000)), "QB_ERROR:3"); assert.equal(b.data[KEY], "<script>");
+    assert.equal(send("#" + token + ":4:" + encodeURIComponent("QB1;mhb.allyColor=#00FF00")), "QB_SAVED:4"); assert.equal(b.data[KEY], "QB1;mhb.allyColor=#00FF00");
+});
+
+// ---- Performance -------------------------------------------------------------
+function busyMatch(script) {
+    const h = shop(), icons = [];
+    for (let n = 0; n < 11; n++) { h.card(n, 60, n < 5 ? "friend" : "enemy", n < 8 ? "HealthVisible" : ""); icons.push(h.icon(n, (n < 8 ? "active " : "") + (n < 5 ? "friend" : "enemy"))); }
+    for (let n = 0; n < 170; n++) h.item(n % 40 ? "Item " + n : "Slowing Hex");
+    h.shopPanel.classes.delete("gShopOpen"); h.run(script); h.wait(1); h.wait(10); h.step(20);
+    // Engine calls per second of play; passes = script runs in that second.
+    h.cost = (passes, move = false) => { const start = engine.calls; for (let n = 0; n < passes; n++) { if (move) icons.forEach(i => i._actualxoffset += 1); h.clock.now += 30; h.frame(); } return engine.calls - start; };
+    return h;
+}
+
+test("engine calls stay within budget", t => {
+    const costs = script => {
+        const h = busyMatch(script), old = !!script, idle = old ? 33 : 8, r = { still: h.cost(33), moving: h.cost(33, true) };
+        h.shopPanel.classes.add("gShopOpen"); if (old) h.hud.classes.add("gShopOpen"); h.step(8); r.shopOpen = h.cost(33); h.shopPanel.classes.delete("gShopOpen"); h.hud.classes.delete("gShopOpen");
+        h.hud.classes.add("GameStateHeroSelection"); h.step(8); r.beforeMatch = h.cost(idle); return r;
+    };
+    const now = costs(); t.diagnostic("calls per second: " + JSON.stringify(now));
+    if (process.env.BASELINE) t.diagnostic("baseline: " + JSON.stringify(costs(fs.readFileSync(process.env.BASELINE, "utf8"))));
+    assert.ok(now.still < 5000 && now.moving < 7000 && now.beforeMatch < 400, JSON.stringify(now));
+});
+
+test("a hidden enemy disappears between ticks, and moving bars keep up", () => {
+    const h = setup(), c = h.card(1, 50), i = h.icon(1); h.run(); h.step(3); assert.ok(shown(i));
+    i.actualxoffset += 40; h.frame(2); assert.ok(shown(i));
+    for (const [set, name] of [[i.classes, "active"], [c.slot.classes, "HealthVisible"]]) for (let n = 0; n < 4; n++) {
+        h.step(2); h.frame(n); assert.ok(shown(i)); set.delete(name); h.frame(); assert.equal(shown(i), null); set.add(name); h.step(); assert.ok(shown(i));
+    }
+    noErrors(h);
+});
+
+test("the storage page exists only while loading or saving", () => {
+    const b = browser(), h = play(b), page = () => h.hud.all().some(p => p.paneltype === "CitadelHTMLPanel");
+    assert.ok(page()); h.wait(1); h.wait(6); assert.ok(!page()); const loads = b.loads;
+    h.click("Width", "+"); assert.ok(page()); h.wait(1); assert.equal(b.data[KEY], "QB1;mhb.width=120"); h.wait(6); assert.ok(!page()); assert.equal(b.loads, loads + 1);
+    h.run(); assert.ok(!page()); assert.equal(b.loads, loads + 1); assert.equal(h.code(), "QB1;mhb.width=120"); noErrors(h); // HUD reload between matches
 });

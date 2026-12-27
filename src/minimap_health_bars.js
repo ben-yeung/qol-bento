@@ -12,7 +12,7 @@
 // setting on purpose, and nothing is logged about players.
 features.push((function () {
     var MIN_FILL_PX = 2;           // keeps the health visible on a small map
-    var RESCAN_TICKS = 30;
+    var RESCAN_TICKS = 4;          // about twice a second
     var LAYER_ID = "MHBLayer";
     var BAR_ID = "MHBBar";
     var FILL_ID = "MHBFill";
@@ -62,6 +62,9 @@ features.push((function () {
     var pairs = [];
     var bars = [];                 // every bar we currently own
     var ticks = 0;
+    var preMatch = false, zoomed = false;
+    var map = null;                // map size and scale, read once per tick
+    var live = [];                 // bars on screen, moved on every frame
     var look = null;               // settings in the units the bars need
     var lookRevision = -1;
 
@@ -112,7 +115,7 @@ features.push((function () {
     }
 
     function isPreMatch() {
-        return !!ancestor(minimap, function (panel) {
+        return hudAncestors().some(function (panel) {
             return PRE_MATCH.some(function (name) { return panel.BHasClass(name); });
         });
     }
@@ -140,7 +143,8 @@ features.push((function () {
         };
         lookRevision = settings.revision;
         // Repaint every bar we already have.
-        bars.forEach(function (bar) { bar.color = bar.border = bar.place = ""; });
+        bars.forEach(function (bar) { bar.color = bar.border = bar.place = bar.size = ""; });
+        live = [];
     }
 
     // How one bar looks right now. Used by the minimap and the settings preview.
@@ -167,7 +171,15 @@ features.push((function () {
     // Remaining health 0-100, or 0 whenever it must not (or cannot) be shown.
     function visibleHealth(pair) {
         if (!isRevealed(pair)) return 0;
-        var match = CLIP.exec(clipText(pair.card.fill));
+        var text = clipText(pair.card.fill);
+        if (text === pair.clip) return pair.health;
+        pair.clip = text;
+        pair.health = parseHealth(text);
+        return pair.health;
+    }
+
+    function parseHealth(text) {
+        var match = CLIP.exec(text);
         if (!match) return 0;
         var health = 100 - Number(match[1]);
         if (!(health > 0)) return 0;
@@ -180,22 +192,29 @@ features.push((function () {
     }
 
     // Mirrors the scale rules in the game's hud_minimap stylesheet.
-    function iconScale(marker) {
-        var inline = parseFloat(String(marker.style.preTransformScale2d || ""));
-        if (inline > 0) return inline;
+    function defaultIconScale() {
         if (minimap.BHasClass("gScoreboardOpen")) return 1.3;
-        if (ancestor(minimap, function (panel) { return panel.BHasClass("useZoomedMinimap"); })) {
+        if (zoomed) {
             return ["zoomLevel9", "zoomLevel10", "zoomLevel11"].some(function (name) { return minimap.BHasClass(name); }) ? 0.2 : 0.3;
         }
         return 1;
     }
 
+    function iconScale(marker) {
+        var inline = parseFloat(String(marker.style.preTransformScale2d || ""));
+        return inline > 0 ? inline : map.iconScale;
+    }
+
+    function readMap() {
+        map = { width: minimap.actuallayoutwidth, height: minimap.actuallayoutheight, uiScale: minimap.actualuiscale_y || 1,
+            upsideDown: isUpsideDown(), iconScale: defaultIconScale() };
+    }
+
     // Icon box as fractions of the map, or null if the game has not laid it out yet.
     function iconBox(marker) {
-        var mapWidth = minimap.actuallayoutwidth, mapHeight = minimap.actuallayoutheight;
         var width = marker.actuallayoutwidth, height = marker.actuallayoutheight;
-        if (!(mapWidth > 0 && mapHeight > 0 && width > 0 && height > 0)) return null;
-        var x = marker.actualxoffset / mapWidth, y = marker.actualyoffset / mapHeight;
+        if (!(map.width > 0 && map.height > 0 && width > 0 && height > 0)) return null;
+        var left = marker.actualxoffset, top = marker.actualyoffset, x = left / map.width, y = top / map.height;
         if (!isFinite(x) || !isFinite(y) || (x === 0 && y === 0)) {
             var text = String(marker.style.position || "") || String(marker.GetAttributeString("style", "") || "");
             var match = /(-?\d+(?:\.\d+)?)%\s+(-?\d+(?:\.\d+)?)%/.exec(text);
@@ -203,7 +222,7 @@ features.push((function () {
             x = Number(match[1]) / 100;
             y = Number(match[2]) / 100;
         }
-        return { x: x, y: y, width: width / mapWidth, height: height / mapHeight };
+        return { x: x, y: y, width: width / map.width, height: height / map.height, left: left, top: top, scale: iconScale(marker) };
     }
 
     function percent(value) {
@@ -228,7 +247,7 @@ features.push((function () {
         back.style.verticalAlign = "top";
         fill.style.height = "100%";
         back.visible = false;
-        var bar = { marker: marker, back: back, fill: fill, health: 0, color: "", side: "", place: "", border: "" };
+        var bar = { marker: marker, back: back, fill: fill, health: 0, color: "", side: "", place: "", size: "", border: "" };
         bars.push(bar);
         return bar;
     }
@@ -259,30 +278,33 @@ features.push((function () {
         bar.border = border;
     }
 
-    function place(bar, box, upsideDown, style) {
-        var scale = iconScale(bar.marker);
+    function place(bar, box, style) {
+        var upsideDown = map.upsideDown, scale = box.scale;
         var width = box.width * scale * look.width, height = box.height * scale * look.height;
         var centerX = box.x + box.width / 2, centerY = box.y + box.height / 2;
         var reach = box.height * scale * (0.5 + look.gap);
         // The border is drawn inside the panel: grow it so the fill keeps its size.
-        var uiScale = minimap.actualuiscale_y || 1, grow = 2 * (style.border - 1) * uiScale;
-        width += grow / minimap.actuallayoutwidth;
-        height += grow / minimap.actuallayoutheight;
+        var uiScale = map.uiScale, grow = 2 * (style.border - 1) * uiScale;
+        width += grow / map.width;
+        height += grow / map.height;
         var top = upsideDown ? centerY + reach : centerY - reach - height;
         var position = percent(centerX - width / 2) + " " + percent(top) + " 0px";
-        var key = position + "|" + percent(width) + "|" + percent(height) + "|" + minimap.actuallayoutheight + "|" + style.border;
-        if (bar.place !== key) {
+        if (bar.place !== position) {
             bar.back.style.position = position;
+            bar.place = position;
+        }
+        var size = percent(width) + "|" + percent(height) + "|" + map.height + "|" + style.border + "|" + look.round;
+        if (bar.size !== size) {
             bar.back.style.width = percent(width);
             bar.back.style.height = percent(height);
             var minimum = MIN_FILL_PX + 2 * style.border;
             bar.back.style.minHeight = minimum + "px";
             // Half the bar's height gives fully rounded ends at any map size.
-            var pixels = height * minimap.actuallayoutheight / uiScale;
+            var pixels = height * map.height / uiScale;
             var radius = (Math.max(minimum, pixels) / 2 * look.round).toFixed(1) + "px";
             bar.back.style.borderRadius = radius;
             bar.fill.style.borderRadius = radius;
-            bar.place = key;
+            bar.size = size;
         }
         var side = upsideDown ? "right" : "left";
         if (bar.side !== side) {
@@ -317,20 +339,23 @@ features.push((function () {
             entityOf(pair.card.hero) === pair.card.entity && entityOf(pair.marker.hover) === pair.card.entity;
     }
 
+    // Returns true while bars are on screen, so follow() keeps them on their icons.
     function update() {
         readLook();
-        if (!alive(topBar)) {
-            topBar = child(hudCore(), "TopBar");
-            ticks = 0;
+        live = [];
+        if (ticks++ % RESCAN_TICKS === 0) {
+            preMatch = isPreMatch();
+            zoomed = hudAncestors().some(function (panel) { return panel.BHasClass("useZoomedMinimap"); });
+            pairs = [];                // look at everything again below
         }
-        ensureLayer();
-        if (ticks % RESCAN_TICKS === 0 || !pairs.every(stillPaired)) rescan();
-        ticks++;
-        if (!look.on || isPreMatch()) {
+        if (!look.on || preMatch) {
             hideAll();
-            return;
+            return false;
         }
-        var upsideDown = isUpsideDown();
+        if (!alive(topBar)) topBar = child(hudCore(), "TopBar");
+        ensureLayer();
+        if (!pairs.length || !pairs.every(stillPaired)) rescan();
+        readMap();
         pairs.forEach(function (pair) {
             var health = visibleHealth(pair);
             var side = isEnemy(pair) ? "enemy" : "ally", style = appearance(side, health);
@@ -341,11 +366,36 @@ features.push((function () {
             if (!bar && health > 0) bar = createBar(pair.marker.panel);
             if (!bar) return;
             if (box) {
-                place(bar, box, upsideDown, style);
+                place(bar, box, style);
                 paintBorder(bar, style);
+                live.push({ pair: pair, bar: bar, side: side, health: health, box: box });
             }
             paint(bar, health, style.color);
         });
+        return live.length > 0;
+    }
+
+    // Between ticks: hide at once what the game hides, and move only what moved.
+    function follow() {
+        live = live.filter(function (entry) {
+            var marker = entry.pair.marker.panel, bar = entry.bar;
+            if (!alive(marker) || !alive(entry.pair.card.slot) || !alive(bar.back)) return false;
+            if (!isRevealed(entry.pair)) {
+                paint(bar, 0, bar.color);
+                return false;
+            }
+            var style = appearance(entry.side, entry.health), left = marker.actualxoffset, top = marker.actualyoffset;
+            if ((left !== entry.box.left || top !== entry.box.top) && (left || top)) {
+                entry.box.x = left / map.width;
+                entry.box.y = top / map.height;
+                entry.box.left = left;
+                entry.box.top = top;
+                place(bar, entry.box, style);
+            }
+            paintBorder(bar, style);
+            return true;
+        });
+        return live.length > 0;
     }
 
     function hideAll() {
@@ -360,6 +410,7 @@ features.push((function () {
     function stop() {
         hideAll();
         pairs = [];
+        live = [];
         ticks = 0;
     }
 
@@ -396,5 +447,5 @@ features.push((function () {
     }
 
     return { id: "mhb", title: "Minimap Health Bars", summary: "Health above the icons on the minimap",
-        toggle: { key: "on", type: "toggle", value: true }, groups: GROUPS, tick: update, stop: stop, preview: preview };
+        toggle: { key: "on", type: "toggle", value: true }, groups: GROUPS, tick: update, frame: follow, stop: stop, preview: preview };
 })());

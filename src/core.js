@@ -3,12 +3,13 @@
 //
 // All files in src/ are joined into one script by build.py.
 //
-// Settings live in memory and on the HUD's top panel, so they last until the game
-// is closed. A settings code ("QB1;mhb.width=130") covers every feature and moves them
-// between sessions and people, and build.py --settings CODE bakes one in as the defaults.
-// The mod sends no input, commands or network traffic.
+// Settings live on the HUD's top panel while the game runs, and storage.js remembers
+// them after it closes. A settings code ("QB1;mhb.width=130") covers every feature and
+// moves them between people; build.py --settings CODE bakes one in as the defaults.
+// The only online access is loading the storage page. The mod sends no input or
+// commands, and nothing about players or matches ever leaves the game.
 
-var VERSION = "v2";
+var VERSION = "v3";
 var BAKED_SETTINGS = "";            // filled in by build.py --settings
 var STORE_KEY = "QoLBentoSettings";
 var CODE_PREFIX = "QB1";
@@ -58,7 +59,11 @@ function guard(name, action) {
 }
 
 // ---- Features ---------------------------------------------------------------
-// A feature is { id, title, summary, toggle, groups, tick(), stop(), preview(parent) }.
+// A feature is { id, title, summary, toggle, groups, tick(), frame(), stop(), preview(parent) }.
+// tick() runs about 8 times a second. frame() is optional and runs about 33 times a
+// second, only while the last tick() returned true. Keep both cheap: every read or
+// write of a game panel costs far more than plain script, so cache what rarely changes
+// and write only what changed.
 // toggle is its on/off setting; groups are [{ title, accent, settings }], where accent
 // is a PALETTE name in window.js. Each feature gets its own section in the window.
 // Setting types: toggle, choice (options), range (min, max, step, unit), color.
@@ -144,20 +149,30 @@ function changeSetting(key, setting, value) {
     if (settings.values[key] !== next) {
         settings.values[key] = next;
         replaceSettings(settings.values, true);
+        settingsChanged([key]);
     }
     return true;
 }
 
 function resetFeature(feature) {
     var defaults = decodeSettings(BAKED_SETTINGS) || factoryValues();
-    Object.keys(defaults).forEach(function (key) {
-        if (key.indexOf(feature.id + ".") === 0) settings.values[key] = defaults[key];
-    });
+    var keys = Object.keys(defaults).filter(function (key) { return key.indexOf(feature.id + ".") === 0; });
+    keys.forEach(function (key) { settings.values[key] = defaults[key]; });
     replaceSettings(settings.values, true);
+    settingsChanged(keys);
+}
+
+function importSettings(code) {
+    var values = decodeSettings(code);
+    if (!values) return false;
+    replaceSettings(values, true);
+    settingsChanged(Object.keys(values));
+    return true;
 }
 
 function loadSettings() {
     var stored = "";
     guard("load", function () { stored = topPanel().GetAttributeString(STORE_KEY, ""); });
+    storage.fresh = !decodeSettings(stored);
     replaceSettings(decodeSettings(stored) || decodeSettings(BAKED_SETTINGS) || factoryValues(), false);
 }

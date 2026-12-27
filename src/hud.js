@@ -1,7 +1,19 @@
 // Shared readers for the game's HUD.
 
+var hudParents = null, hudCorePanel = null;
+
+// Every panel from ours up to the top. It never changes, so look it up once.
+function hudAncestors() {
+    if (!hudParents) {
+        hudParents = [];
+        ancestor(context, function (panel) { hudParents.push(panel); return false; });
+    }
+    return hudParents;
+}
+
 function hudCore() {
-    return ancestor(context, function (panel) { return panel.BHasClass("HudCore"); });
+    if (!alive(hudCorePanel)) hudCorePanel = hudAncestors().filter(function (panel) { return panel.BHasClass("HudCore"); })[0] || null;
+    return hudCorePanel;
 }
 
 function childByClass(parent, name) {

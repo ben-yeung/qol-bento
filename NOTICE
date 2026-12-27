@@ -10,6 +10,10 @@ QOLLOCK's maintainers include civo, BreadRollius, bytenode and Predi_i.
 What was adapted: matching minimap icons to top-bar players, and reading health
 from the top bar, in src/minimap_health_bars.js and src/hud.js. Both were changed.
 
+The idea of saving settings through a hidden page comes from QOLLOCK's storage
+bridge by Predi_i, Hanturaya and BubbleGumXD. src/storage.js and docs/storage.html
+are a separate implementation.
+
 QOLLOCK credits "Minimap Health Rings" by pig2110 (https://gamebanana.com/mods/725445)
 for the idea of matching icons to players by their shared entity number.
 

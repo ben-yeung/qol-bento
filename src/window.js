@@ -122,6 +122,7 @@ var CONTROLS = {
     }
 };
 
+var SAVE_TEXT = { loading: "Loading saved settings...", saving: "Saving...", saved: "Saved", failed: "Not saved: storage page unreachable" };
 var bento = null;                   // { panel, refresh: [], animate: {}, revision }
 var expanded = {};                  // feature id -> true, remembered until the HUD reloads
 
@@ -247,9 +248,8 @@ function codeRow(parent, mode) {
     }
     function apply() {
         if (exporting) return;
-        var values = decodeSettings(entry.text);
-        if (values) replaceSettings(values, true);
-        show(values ? "Applied." : "That is not a QoL Bento code.", values ? PALETTE.nori : PALETTE.salmon);
+        var applied = importSettings(entry.text);
+        show(applied ? "Applied." : "That is not a QoL Bento code.", applied ? PALETTE.nori : PALETTE.salmon);
     }
     if (!exporting) textButton(row, "Apply", apply);
     status = label(row, hint, { fontSize: "15px", color: MUTED, marginLeft: "14px" });
@@ -278,6 +278,12 @@ function openWindow(menu) {
     image(name, "bento", 46, { marginRight: "12px" });
     label(name, "QoL Bento", { fontFamily: TITLE_FONT, fontSize: "32px" });
     var buttons = box(head, { height: "100%", flowChildren: "right", horizontalAlign: "right" });
+    var saved = label(buttons, "", { fontSize: "15px", color: MUTED, marginRight: "10px" });
+    bento.animate.storage = function () {
+        if (saved.shown === storage.status) return;
+        saved.shown = storage.status;
+        saved.text = SAVE_TEXT[storage.status];
+    };
     codeTools(buttons, box(panel, { width: "100%", height: "fit-children", flowChildren: "down" }));
     iconButton(buttons, closeWindow, function (panel) {
         return label(panel, "X", { fontSize: "22px", fontWeight: "bold", horizontalAlign: "center" });

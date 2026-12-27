@@ -7,8 +7,7 @@
 // ability tags as the game's own tooltip (counter_data.js).
 features.push((function () {
     var BADGE_ID = "QoLBentoCounter";
-    var OPEN_TICKS = 8;            // about 4 times a second while the shop is open
-    var CLOSED_TICKS = 64;         // about every 2 seconds otherwise
+    var SCAN_TICKS = 4;            // about twice a second, only while the shop is open
     var MAX_LOG_LINES = 12;
     var GROUPS = [
         { title: "Badge", accent: "salmon", settings: [
@@ -22,6 +21,8 @@ features.push((function () {
 
     var names = null;              // item name in the player's language -> item id
     var badges = [];
+    var labels = new Map();        // shop card -> its name label
+    var shop = null, revision = -1;
     var ticks = 0, logLines = 0, lastLog = "", hovered = "", checked = {};
 
     function get(key) { return settings.get("ctr." + key); }
@@ -96,32 +97,59 @@ features.push((function () {
         });
     }
 
+    // Finding the label inside a card is the slow part, so remember it.
+    function itemOn(card) {
+        var name = labels.get(card);
+        if (!alive(name)) {
+            name = (card.FindChildrenWithClassTraverse("modName") || [])[0];
+            if (!alive(name)) return undefined;
+            labels.set(card, name);
+        }
+        return names[plain(name.text)];
+    }
+
     // Compare with the game's tooltip once per item, so the log shows any difference.
     function checkTooltip(item, card, count) {
-        if (typeof card.BHasHoverStyle !== "function" || !card.BHasHoverStyle()) return;
+        if (checked[item + count] || typeof card.BHasHoverStyle !== "function" || !card.BHasHoverStyle()) return;
         if (hovered !== item) {
             hovered = item;            // give the tooltip one more pass to fill in
             return;
         }
-        if (checked[item + count]) return;
         checked[item + count] = true;
         var list = topPanel().FindChildTraverse(COUNTER_DATA.items[item][0] === "flying" ? "DisabledEnemyFlyingAbilitiesList" : "DisabledEnemyAbilitiesList");
         log(item + " badge " + count + ", tooltip " + (alive(list) ? list.Children().length : "not found"));
     }
 
+    // Costs one check per tick while the shop is closed.
     function update() {
-        var core = hudCore(), open = !!ancestor(context, function (panel) { return panel.BHasClass("gShopOpen"); });
-        if (ticks++ % (open ? OPEN_TICKS : CLOSED_TICKS) !== 0) return;
-        var shop = get("on") ? child(core, "CitadelHudHeroShop") : null;
-        var enemies = alive(shop) ? enemyHeroes(core) : [], keep = [];
+        if (!alive(shop)) {
+            if (ticks++ % SCAN_TICKS !== 0) return;
+            shop = child(hudCore(), "CitadelHudHeroShop");
+            ticks = 0;
+        }
+        if (!get("on")) {
+            if (badges.length) removeBadges([]);
+            ticks = 0;
+            return;
+        }
+        // The window can restyle badges while the shop is closed; they update on opening.
+        if (!alive(shop) || !shop.BHasClass("gShopOpen")) {
+            if (labels.size) labels.clear();
+            ticks = 0;
+            return;
+        }
+        if (revision !== settings.revision) ticks = 0;
+        revision = settings.revision;
+        if (ticks++ % SCAN_TICKS === 0) scan();
+    }
+
+    function scan() {
+        var enemies = enemyHeroes(hudCore()), keep = [];
         if (enemies.length) {
             if (!names) readNames();
             var cards = shop.FindChildrenWithClassTraverse("mod_view") || [];
             cards.forEach(function (card) {
-                if (!alive(card)) return;
-                var name = (card.FindChildrenWithClassTraverse("modName") || [])[0];
-                var item = alive(name) ? names[plain(name.text)] : undefined;
-                var count = item ? countFor(item, enemies) : 0;
+                var item = alive(card) ? itemOn(card) : undefined, count = item ? countFor(item, enemies) : 0;
                 if (!count) return;
                 keep.push(card);
                 badgeOn(card, count);

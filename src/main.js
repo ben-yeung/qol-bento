@@ -1,10 +1,14 @@
 // The menu row and the one loop that drives everything.
 
-var TICK_SECONDS = 0.03;            // bars follow moving icons, so keep this short
-var MENU_CHECK_TICKS = 15;
+var FRAME_SECONDS = 0.03;           // bars follow moving icons, so keep this short
+var TICK_SECONDS = 0.12;            // everything else
+var FRAMES_PER_TICK = 3;            // frames between two ticks while something moves
+var MENU_CHECK_TICKS = 5;
 var ROW_ID = "QoLBentoRow";
 var menuRow = null;
 var ticksSinceStart = 0;
+var framesLeft = 0;
+var moving = [];                    // features that want frame() until the next tick
 
 function findMenu() {
     var hud = ancestor(context, function (panel) { return alive(panel.FindChild("EscapeMenu")); });
@@ -46,16 +50,28 @@ function makeRoom(options) {
     menuRow.lifted = margin;
 }
 
-function tick() {
+function run(feature, action) {
+    var busy = false;
+    if (!guard(feature.id, function () { busy = action(); })) guard(feature.id + " stop", feature.stop);
+    return busy === true;
+}
+
+function loop() {
     if (!alive(context)) return;
-    features.forEach(function (feature) {
-        if (!guard(feature.id, feature.tick)) guard(feature.id + " stop", feature.stop);
-    });
-    if (ticksSinceStart++ % MENU_CHECK_TICKS === 0) guard("menu", ensureMenuRow);
-    if (!guard("window", tickWindow)) guard("window close", closeWindow);
-    $.Schedule(TICK_SECONDS, tick);
+    if (framesLeft > 0) {
+        framesLeft--;
+        moving = moving.filter(function (feature) { return run(feature, feature.frame); });
+    } else {
+        moving = features.filter(function (feature) { return run(feature, feature.tick) && !!feature.frame; });
+        if (ticksSinceStart++ % MENU_CHECK_TICKS === 0) guard("menu", ensureMenuRow);
+        if (moving.length || bento) framesLeft = FRAMES_PER_TICK;
+    }
+    if (bento && !guard("window", tickWindow)) guard("window close", closeWindow);
+    if (!moving.length && !bento) framesLeft = 0;
+    $.Schedule(moving.length || bento ? FRAME_SECONDS : TICK_SECONDS, loop);
 }
 
 loadSettings();
+guard("storage", startStorage);
 $.Msg("[QoLBento] loaded " + VERSION + "\n");
-tick();
+loop();

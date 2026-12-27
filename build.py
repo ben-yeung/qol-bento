@@ -14,7 +14,7 @@ args=sys.argv[1:];code=''
 if '--settings' in args:
     i=args.index('--settings');code=args[i+1];del args[i:i+2]
 def bundle():
-    text=''.join(open(os.path.join(HERE,'src',n+'.js'),encoding='ascii').read()+'\n' for n in('core','hud','minimap_health_bars','counter_data','shop_counters','window','main'))
+    text=''.join(open(os.path.join(HERE,'src',n+'.js'),encoding='ascii').read()+'\n' for n in('core','hud','storage','minimap_health_bars','counter_data','shop_counters','window','main'))
     if code:
         if not re.fullmatch(r'QB1(;[A-Za-z0-9.]+=[A-Za-z0-9#.]+)*',code):sys.exit('not a QoL Bento settings code')
         slot='BAKED_SETTINGS = ""';assert text.count(slot)==1;text=text.replace(slot,f'BAKED_SETTINGS = "{code}"')
