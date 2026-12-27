@@ -14,7 +14,7 @@ args=sys.argv[1:];code=''
 if '--settings' in args:
     i=args.index('--settings');code=args[i+1];del args[i:i+2]
 def bundle():
-    text=''.join(open(os.path.join(HERE,'src',n+'.js'),encoding='ascii').read()+'\n' for n in('core','hud','storage','minimap_health_bars','counter_data','shop_counters','window','main'))
+    text=''.join(open(os.path.join(HERE,'src',n+'.js'),encoding='ascii').read()+'\n' for n in('core','hud','storage','minimap_health_bars','counter_data','shop_counters','window','reminders','main'))
     if code:
         if not re.fullmatch(r'QB1(;[A-Za-z0-9.]+=[A-Za-z0-9#.]+)*',code):sys.exit('not a QoL Bento settings code')
         slot='BAKED_SETTINGS = ""';assert text.count(slot)==1;text=text.replace(slot,f'BAKED_SETTINGS = "{code}"')
@@ -42,7 +42,7 @@ def svg(name):
     return swap_last(icon,b'DATA',struct.pack('<IH',zlib.crc32(text),0)+text)
 _,o,n=block(icon,b'DATA');assert icon[o:o+6]==struct.pack('<IH',zlib.crc32(icon[o+6:o+n]),0),'icon format changed'
 files={LAYOUT:layout,SCRIPT:script}
-files.update({f'panorama/images/qol_bento/{n}.vsvg_c':svg(n) for n in('bento','chevron','import','export')})
+files.update({f'panorama/images/qol_bento/{n}.vsvg_c':svg(n) for n in('bento','chevron','import','export','close','bento_mono','trash')})
 tree=b'';data=b'';index={}
 for path,blob in files.items():
     folder,name=path.rsplit('/',1);name,ext=name.rsplit('.',1);index.setdefault(ext,{}).setdefault(folder,[]).append((name,blob))

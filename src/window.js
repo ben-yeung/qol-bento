@@ -122,12 +122,21 @@ var CONTROLS = {
     }
 };
 
-var SAVE_TEXT = { loading: "Loading saved settings...", saving: "Saving...", saved: "Saved", failed: "Not saved: storage page unreachable" };
+var SAVED_MS = 1000;                // how long "Saved" stays up
+
+// Quiet unless the player just changed something, or saving does not work.
+function saveText() {
+    if (storage.status === "failed") return "Not saved: storage page unreachable";
+    if (!storage.announce) return "";
+    if (storage.status !== "saved") return "Saving...";
+    return Date.now() - storage.savedAt < SAVED_MS ? "Saved" : "";
+}
+
 var bento = null;                   // { panel, refresh: [], animate: {}, revision }
 var expanded = {};                  // feature id -> true, remembered until the HUD reloads
 
-function compartment(parent, title) {
-    var panel = box(parent, { width: COLUMN_WIDTH + "px", height: "fit-children", flowChildren: "down", backgroundColor: PALETTE.compartment,
+function compartment(parent, title, width) {
+    var panel = box(parent, { width: (width || COLUMN_WIDTH) + "px", height: "fit-children", flowChildren: "down", backgroundColor: PALETTE.compartment,
         borderRadius: "8px", padding: "10px 14px 10px 14px", marginBottom: GAP + "px" });
     label(panel, title, { fontFamily: TITLE_FONT, fontSize: "19px", height: "30px", horizontalAlign: "left" });
     return panel;
@@ -175,6 +184,14 @@ function featureSection(parent, feature) {
             bento.animate[feature.id] = feature.preview(strip);
         }
         feature.groups.forEach(function (group) {
+            if (group.wide) {
+                var full = compartment(content, group.title, 2 * COLUMN_WIDTH + GAP);
+                group.settings.forEach(function (setting) {
+                    refreshContent.push(CONTROLS[setting.type](full, feature.id + "." + setting.key, setting, PALETTE[group.accent]));
+                });
+                cells = 0;
+                return;
+            }
             var cell = nextCell(group.title);
             group.settings.forEach(function (setting) { settingRow(cell, feature, setting, PALETTE[group.accent], refreshContent); });
         });
@@ -237,7 +254,7 @@ function codeTools(buttons, holder) {
 }
 
 function codeRow(parent, mode) {
-    var exporting = mode === "export", hint = exporting ? "Press Ctrl+C to copy. Covers every mod." : "Paste a code with Ctrl+V, then apply. Covers every mod.";
+    var exporting = mode === "export", hint = exporting ? "Press Ctrl+C to copy." : "Paste a code with Ctrl+V, then apply.";
     var row = box(parent, { width: CONTENT_WIDTH + "px", height: "48px", flowChildren: "right", backgroundColor: PALETTE.section, borderRadius: "10px",
         padding: "0px 12px 0px 14px", marginBottom: GAP + "px" });
     label(row, exporting ? "Export Settings" : "Import Settings", { fontFamily: TITLE_FONT, fontSize: "19px", marginRight: "14px" });
@@ -280,13 +297,14 @@ function openWindow(menu) {
     var buttons = box(head, { height: "100%", flowChildren: "right", horizontalAlign: "right" });
     var saved = label(buttons, "", { fontSize: "15px", color: MUTED, marginRight: "10px" });
     bento.animate.storage = function () {
-        if (saved.shown === storage.status) return;
-        saved.shown = storage.status;
-        saved.text = SAVE_TEXT[storage.status];
+        var text = saveText();
+        if (saved.shown === text) return;
+        saved.shown = text;
+        saved.text = text;
     };
     codeTools(buttons, box(panel, { width: "100%", height: "fit-children", flowChildren: "down" }));
     iconButton(buttons, closeWindow, function (panel) {
-        return label(panel, "X", { fontSize: "22px", fontWeight: "bold", horizontalAlign: "center" });
+        return image(panel, "close", 22, { horizontalAlign: "center" });
     });
 
     // Scrolls once several features are open.

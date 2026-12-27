@@ -4,7 +4,7 @@
 body{margin:0;background:#33413a;overflow:hidden;font:600 17px "Segoe UI",sans-serif}
 #stage{width:1920px;height:1080px;position:relative;transform-origin:0 0;background:linear-gradient(90deg,#0b0b0b,#2b3a33 40%,#1c1a16)}
 .p{box-sizing:border-box;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);position:relative;min-width:0;overflow:hidden}
-.p>*{grid-area:1/1}.p.right{display:flex;flex-direction:row}.p.down{display:flex;flex-direction:column}.p.right>*,.p.down>*{flex:none}
+.p>*{grid-area:1/1}.p.right{display:flex;flex-direction:row}.p.down{display:flex;flex-direction:column}.p.right-wrap{display:flex;flex-flow:row wrap}.p.right>*,.p.down>*,.p.right-wrap>*{flex:none}
 input.p{font:inherit;outline:0}button.p{font:inherit;background:none;border:0;padding:0;text-align:left}
 </style><div id="stage"></div>
 <script>
@@ -15,9 +15,9 @@ class Panel{
  constructor(type,parent,id="",o={}){this.paneltype=type;this.parent=parent;this.id=id;this.kids=[];this.attrs={};this.ok=true;this.cls=new Set();
   const e=this.el=document.createElement(type==="TextEntry"?"input":type==="Image"?"img":type==="Button"?"button":"div");e.className="p";e.panel=this;(parent?parent.el:stage).append(e);
   if(!parent||parent.fill)e.style.cssText+="width:fit-content;height:fit-content;justify-self:start;align-self:start";else{e.style.justifySelf="start";e.style.alignSelf="start"}
-  if(parent)parent.kids.push(this);if(o.text!==undefined)this.text=o.text;if(o.src)e.src=o.src.replace(/.*qol_bento\/(.*)\.vsvg/,"../images/$1.svg");const me=this;
+  if(parent)parent.kids.push(this);if(o.text!==undefined)this.text=o.text;if(o.src){e.src=o.src.replace(/.*qol_bento\/(.*)\.vsvg/,"../images/$1.svg").replace(/s2r:\/\/panorama\/images\/(.*)_psd\.vtex/,"art/$1.png");e.style.objectFit=o.scaling==="cover"?"cover":"contain"}const me=this;
   this.style=new Proxy({},{set(t,k,v){t[k]=v;const s=e.style;v=color(v);
-   if(k==="flowChildren"){e.classList.remove("right","down");if(v!=="none")e.classList.add(v)}
+   if(k==="flowChildren"){e.classList.remove("right","down","right-wrap");if(v!=="none")e.classList.add(v)}
    else if(k==="horizontalAlign"){s.justifySelf=align[v];if(me.parent.el.classList.contains("down"))s.alignSelf=align[v];else if(me.parent.el.classList.contains("right")&&v==="right")s.marginLeft="auto"}
    else if(k==="verticalAlign"){s.alignSelf=align[v]}
    else if(v==="fit-children")s[k]="fit-content"; else if(k==="overflow")s.overflow=/scroll/.test(v)?"hidden auto":v==="noclip"?"visible":"hidden";
@@ -29,15 +29,17 @@ class Panel{
  IsValid(){return this.ok} Children(){return[...this.kids]} FindChild(i){return this.kids.find(k=>k.id===i)||null}
  FindChildTraverse(i){for(const k of this.kids){const f=k.id===i?k:k.FindChildTraverse(i);if(f)return f}return null}
  GetParent(){return this.parent} BHasClass(c){return this.cls.has(c)} GetAttributeInt(k,d){return d} GetAttributeString(k,d){return this.attrs[k]??d} SetAttributeString(k,v){this.attrs[k]=v}
- SetPanelEvent(k,f){if(k==="oninputsubmit")this.el.addEventListener("keydown",e=>e.key==="Enter"&&f());else this.el[k==="onactivate"?"onclick":k]=e=>{if(k==="onactivate")e.stopPropagation();f()}}
+ SetPanelEvent(k,f){if(k==="oninputsubmit")this.el.addEventListener("keydown",e=>e.key==="Enter"&&f());else this.el[k==="onactivate"?"onclick":k==="ontextentrychange"?"oninput":k]=e=>{if(k==="onactivate")e.stopPropagation();f()}}
  MoveChildBefore(a,b){this.el.insertBefore(a.el,b.el)} DeleteAsync(){const k=p=>{p.ok=false;p.kids.forEach(k)};k(this);this.el.remove();this.parent.kids=this.parent.kids.filter(x=>x!==this)}
 }
 const mk=(t,p,i,s={},x)=>{const n=new Panel(t,p,i,x===undefined?{}:{text:x});for(const k in s)n.style[k]=s[k];return n};
 const hud=mk("CitadelHud",null,"Hud",{width:"1920px",height:"1080px"});hud.cls.add("ShowEscapeMenu");
-const map=mk("Panel",mk("Panel",hud,"core"),"hud_minimap"),menu=mk("Panel",hud,"EscapeMenu",{width:"100%",height:"100%"});
+const map=mk("Panel",mk("Panel",hud,"core"),"hud_minimap"),menu=mk("Panel",hud,"EscapeMenu",{width:"100%",height:"100%"});map.parent.cls.add("HudCore");
 const inner=mk("Panel",mk("Panel",menu,"LeftStripe",{width:"680px",height:"100%"}),"Menu",{height:"100%",marginLeft:"92px",overflow:"noclip"});
 const f={fontSize:"24px",height:"32px",color:"#FFEFD744",fontFamily:"x"};
 mk("Label",mk("Button",inner,"changehero",{verticalAlign:"bottom",marginBottom:"280px"}),"",{fontSize:"60px",color:"#FFEFD7aa",fontFamily:"x"},"CHANGE HERO");
+const ctx=mk("Panel",inner,"ContextualMenu",{flowChildren:"down",marginTop:"260px"});
+["DISCONNECT","ABANDON MATCH","UNSTICK HERO"].forEach(t=>mk("Label",mk("Button",ctx,"",{marginBottom:"12px",padding:"8px 32px 6px 32px",backgroundColor:"#FFFFFF11"}),"",{fontSize:"44px",color:"#FFEFD7aa",fontFamily:"x"},t));
 const sub=mk("Panel",inner,"SubOptions",{flowChildren:"down",verticalAlign:"bottom",margin:"0px 0px 132px 8px",overflow:"noclip"});
 mk("Label",mk("Panel",sub,"",{marginTop:"28px"}),"",f,"FEEDBACK");mk("Label",mk("Panel",sub),"",f,"QOL LOCK");
 mk("Label",mk("Button",mk("Panel",sub),"settings"),"",f,"SETTINGS");mk("Label",mk("Button",sub,"quit",{marginTop:"20px"}),"",f,"EXIT DEADLOCK");

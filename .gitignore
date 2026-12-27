@@ -2,3 +2,4 @@ __pycache__/
 # Build output. The .vpk also contains a modified copy of a game layout file.
 *.vpk
 dev/bundle.js
+dev/art/

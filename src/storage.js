@@ -19,6 +19,8 @@ var CONFIRMED_KEY = STORE_KEY + "Saved";
 var storage = {
     status: "loading",              // loading, saved, saving, failed
     panel: null, token: "", stored: "", sent: 0, attempts: 0, timer: 0,
+    announce: false,                // the player changed something, so show how saving goes
+    savedAt: 0,
     fresh: false,                   // no settings yet from this game session
     changed: {}                     // settings changed before the saved ones arrived
 };
@@ -53,6 +55,7 @@ function finishStorage(status) {
         closeStorage();
         return;
     }
+    storage.savedAt = Date.now();
     topPanel().SetAttributeString(CONFIRMED_KEY, storage.stored);
     storageTimer(CLOSE_DELAY, closeStorage);
 }
@@ -140,6 +143,7 @@ function sendSettings() {
 
 // Called after every change the player makes.
 function settingsChanged(keys) {
+    storage.announce = true;
     if (!storage.token) {
         keys.forEach(function (key) { storage.changed[key] = true; });
         if (!storage.panel) {

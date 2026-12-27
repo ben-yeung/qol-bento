@@ -14,7 +14,7 @@ const engine = { calls: 0 };
 const counted = o => new Proxy(o, { get(t, k) { engine.calls++; return t[k]; }, set(t, k, v) { engine.calls++; t[k] = v; return true; } });
 class Panel {
     constructor(type, parent, id = "", classes = "") {
-        Object.assign(this, { paneltype: type, parent, id, kids: [], ints: {}, attrs: {}, style: counted({}), visible: true, valid: true });
+        Object.assign(this, { paneltype: type, parent, id, kids: [], ints: {}, attrs: {}, style: counted({ ClearPropertyFromCode(k) { delete this[k.replace(/-(.)/g, (_, c) => c.toUpperCase())]; } }), visible: true, valid: true });
         this.classes = new Set(classes.split(" ").filter(Boolean));
         if (parent) parent.kids.push(this);
     }
@@ -45,6 +45,8 @@ for (const name of ["IsValid", "Children", "FindChild", "GetParent", "BHasClass"
 for (const name of ["actualxoffset", "actualyoffset", "actuallayoutwidth", "actuallayoutheight", "text"]) {
     Object.defineProperty(Panel.prototype, name, { get() { engine.calls++; return this["_" + name]; }, set(v) { engine.calls++; this["_" + name] = v; }, configurable: true });
 }
+const generated = fs.readFileSync(path.join(__dirname, "src/counter_data.js"), "utf8");
+const [counterData, shopItems, heroes] = vm.runInNewContext(generated + ";[COUNTER_DATA, SHOP_ITEMS, HEROES]");
 const nest = (p, ...ids) => ids.reduce((q, id) => new Panel("Panel", q, id), p);
 
 function setup(browser = { go() {} }) {
@@ -54,10 +56,10 @@ function setup(browser = { go() {} }) {
     new Panel("Panel", options, "Feedback"); nest(options, "GameSettingsRow", "settings"); new Panel("Button", options, "quit");
     const map = nest(core, "gameplay_hud", "minimap_container", "HudMinimapContainer", "hud_minimap");
     Object.assign(map, { actuallayoutwidth: 400, actuallayoutheight: 400 });
-    const teams = nest(core, "TopBar", "TeamsContainer"), queue = [], timers = [], log = [], clock = { now: 0 };
+    const teams = nest(core, "TopBar", "TeamsContainer"), srcs = [], art = new Map(), queue = [], timers = [], log = [], clock = { now: 0 };
     const roster = { enemy: nest(teams, "TeamEnemy", "PlayerContents", "PlayersContainer"), friend: nest(teams, "TeamFriendly", "PlayerContents", "PlayersContainer") };
-    const $ = { Localize: t => ({ "#upgrade_containment": "Slowing Hex", "#upgrade_capacitor": "Capacitor", "#upgrade_aoe_root": "Vortex Web", "#upgrade_phantom_strike": "Phantom Strike" })[t] || t, GetContextPanel: () => map, Msg: m => log.push(m), Schedule: (s, f) => s < 0.2 ? queue.push(f) : timers.push([clock.now + s * 1000, f]),
-        RegisterEventHandler: (name, p, f) => { assert.equal(name, "HTMLTitle"); p.onTitle = t => f(p, t); }, CreatePanel: (t, p, id, a = {}) => t === "CitadelHTMLPanel" ? Object.assign(new Panel(t, p, id), { SetURL(u) { browser.go(this, u); } }) : Object.assign(new Panel(t, p, id), a.text === undefined ? {} : { text: a.text }) };
+    const $ = { Localize: t => ({ "#upgrade_containment": "Slowing Hex", "#upgrade_capacitor": "Capacitor", "#upgrade_aoe_root": "Vortex Web", "#upgrade_phantom_strike": "Phantom Strike", "#upgrade_counterspell": "Contresort" })[t] || t, GetContextPanel: () => map, Msg: m => log.push(m), Schedule: (s, f) => s < 0.2 ? queue.push(f) : timers.push([clock.now + s * 1000, f]),
+        RegisterEventHandler: (name, p, f) => { assert.equal(name, "HTMLTitle"); p.onTitle = t => f(p, t); }, CreatePanel: (t, p, id, a = {}) => (a.src && (srcs.push(a.src), art.set(p, [...(art.get(p) || []), a.src])), t) === "CitadelHTMLPanel" ? Object.assign(new Panel(t, p, id), { SetURL(u) { browser.go(this, u); } }) : Object.assign(new Panel(t, p, id), a.text === undefined ? {} : { text: a.text }) };
     return {
         hud, menu, options, changeHero,
         open() { hud.classes.add("ShowEscapeMenu"); options.FindChild("QoLBentoRow").kids[0].fire("onactivate"); this.step(); return this.win(); },
@@ -71,7 +73,7 @@ function setup(browser = { go() {} }) {
         click(name, text, n) { this.row(name, n).find(p => p.kids[0]?.text === text).fire("onactivate"); this.step(); },
         code() { return hud.attrs.QoLBentoSettings; },
         wait(s) { clock.now += s * 1000; timers.filter(t => t[0] <= clock.now).forEach(t => { timers.splice(timers.indexOf(t), 1); t[1](); }); this.step(); },
-        map, log, queue, clock, run(source_ = source) { vm.runInNewContext(source_, { $, Date: { now: () => clock.now } }); },
+        srcOf: p => (art.get(p) || []).join(" "), srcs, map, log, queue, clock, run(source_ = source) { vm.runInNewContext(source_, { $, Date: { now: () => clock.now } }); },
         frame(n = 1) { while (n--) queue.splice(0).forEach(f => f()); },
         step(n = 1) { this.frame(n * 4); },
         card(entity, pct, side = "enemy", cls = "HealthVisible", viaAttr = false) {
@@ -181,7 +183,7 @@ test("a hidden player's health and position are never read, and nothing is logge
         trap(fill.style, "clip"); fill.GetAttributeString = () => { reads.push("attr"); return ""; };
         trap(i, "actualxoffset"); trap(i, "actualyoffset"); trap(i.style, "position");
         h.run(); h.step(400);
-        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v3\n"]);
+        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v5\n"]);
     }
 });
 
@@ -246,16 +248,17 @@ test("menu row sits above the game's Settings row, once, next to QoL Lock's", ()
     assert.equal(h.options.kids.filter(k => k.id === "QoLBentoRow").length, 1); assert.ok(lock.valid); noErrors(h);
 });
 
-test("Change hero is lifted only when the rows would reach it", () => {
-    const h = setup(); h.run(); Object.assign(h.options, { actuallayoutheight: 120 }); h.step(20); assert.equal(h.changeHero.style.marginBottom, "280px");
-    h.options.actuallayoutheight = 200; h.step(20); assert.equal(h.changeHero.style.marginBottom, "332px");
+test("the new row makes room below itself and moves none of the game's other buttons", () => {
+    const h = setup(); h.run(); h.step(20); const row = h.options.FindChild("QoLBentoRow");
+    assert.equal(parseInt(h.options.style.marginBottom) + parseInt(row.style.height), 132); // the game's own margin
+    assert.equal(h.changeHero.style.marginBottom, undefined); noErrors(h);
 });
 
 test("window opens from the row, toggles, and closes with the menu", () => {
     const h = match(); h.run(); assert.ok(h.open()); noErrors(h);
     h.options.FindChild("QoLBentoRow").kids[0].fire("onactivate"); assert.equal(h.win(), null);
     assert.ok(h.open()); h.hud.classes.delete("ShowEscapeMenu"); h.step(); assert.equal(h.win(), null);
-    h.open(); h.win().all().find(p => p.text === "X").parent.fire("onactivate"); assert.equal(h.win(), null);
+    h.open(); h.win().kids[0].kids[1].kids.at(-1).fire("onactivate"); assert.equal(h.win(), null);
     assert.equal(h.visible(), "1111"); assert.equal(h.queue.length, 1); noErrors(h);
 });
 
@@ -375,7 +378,72 @@ test("badges follow recycled and new cards, and restyle at once", () => {
 test("the tooltip check is logged once per item", () => {
     const h = shop(); h.hero(6, h.other); const a = h.item("Slowing Hex"); a.hovered = true; h.run();
     nest(nest(h.hud, "Tooltip", "DisabledEnemyAbilitiesList"), "entry"); h.step(200);
-    assert.deepEqual(h.log.filter(l => /tooltip/.test(l)), ["[QoLBento] shop: upgrade_containment badge 1, tooltip 1\n"]); assert.ok(h.log.length < 15);
+    assert.deepEqual(h.log.filter(l => /tooltip/.test(l)), ["[QoLBento] shop: upgrade_containment counted 1, tooltip 1\n"]); assert.ok(h.log.length < 22);
+});
+
+test("the card's rounding moves to its contents so it cannot cut the badge, and comes back", () => {
+    const h = shop(); h.hero(6, h.other); const a = h.item("Slowing Hex"), plain = h.item("Extra Health"); a.classes.add("isActiveItem"); h.run();
+    const inner = a.kids[0], radius = () => [a.style.borderRadius, inner.style.borderRadius], badge = a.FindChild("QoLBentoCounter").style;
+    assert.deepEqual(radius(), ["0px", "50px 50px 2px 2px"]); assert.equal(plain.style.borderRadius, undefined);
+    assert.deepEqual([badge.marginTop, badge.marginRight], ["-3px", "-3px"]);  // the card's own margin is 3px
+    a.classes.add("quickbuy"); h.step(8); assert.deepEqual(radius(), ["0px", "2px 40px 2px 2px"]);
+    h.shopPanel.classes.add("showingSearch"); h.step(8); assert.deepEqual(radius(), ["0px", "2px"]);
+    a.classes.delete("quickbuy"); a.classes.add("owned"); h.step(8); assert.deepEqual(radius(), ["0px", "40px 2px 2px 2px"]); assert.equal(inner.style.boxShadow, "none");
+    h.open(); h.toggle("Shop Counter Badges"); h.step(8); assert.deepEqual(radius(), [undefined, undefined]); assert.equal(a.style.boxShadow, undefined); noErrors(h);
+});
+
+test("the tooltip number is refreshed on the next hover and dropped when players change", () => {
+    const h = shop(); const hex = h.item("Slowing Hex"), list = nest(h.hud, "Tooltip", "DisabledEnemyAbilitiesList"); nest(list, "a"); hex.hovered = true; h.run(); h.step(12);
+    assert.equal(h.badge(hex), "1"); nest(list, "b"); h.step(8); assert.equal(h.badge(hex), "2");
+    hex.hovered = false; h.hero(13, h.other); h.step(8); assert.equal(h.badge(hex), null); noErrors(h);
+});
+
+// ---- Custom reminders ----------------------------------------------------------
+const LASH = 31, DRIFTER = 64;
+function reminders(code) {
+    const h = shop(); if (code) h.hud.attrs.QoLBentoSettings = code; h.counter = h.item("Contresort"); h.run();
+    h.tile = (part, n = 0) => h.win().all().filter(p => p.paneltype === "Button" && p.kids.length && h.srcOf(p)?.includes(part))[n];
+    h.press = p => { p.fire("onactivate"); h.step(); }; h.text = t => h.win().all().find(p => p.text === t);
+    h.edit = () => { h.open(); h.expand("Shop Counter Badges"); };
+    return h;
+}
+
+test("Counterspell reminds against Lash by default, and only as an enemy", () => {
+    const h = reminders(); assert.equal(h.badge(h.counter), null); h.hero(DRIFTER, h.other); h.step(8); assert.equal(h.badge(h.counter), null);
+    h.hero(LASH, "friend"); h.step(8); assert.equal(h.badge(h.counter), null);
+    h.hero(LASH, h.other); h.step(8); assert.equal(h.badge(h.counter), "1"); noErrors(h);
+});
+
+test("each reminded enemy adds one, and nobody counts twice", () => {
+    const h = reminders("QB1;ctr.reminders=counterspell.31.64.containment.6.13"), hex = h.item("Slowing Hex");
+    [LASH, DRIFTER, 6, 13].forEach(id => h.hero(id, h.other)); h.step(8); assert.equal(h.badge(h.counter), "2");
+    const movers = [LASH, DRIFTER, 6].filter(id => counterData.heroes.movement.includes(id)).length;
+    assert.equal(h.badge(hex), String(movers + 1)); noErrors(h);   // Abrams already counts, Haze is added
+});
+
+test("heroes and items can be added and removed in the window", () => {
+    const h = reminders(); [LASH, DRIFTER].forEach(id => h.hero(id, h.other)); h.step(8); assert.equal(h.badge(h.counter), "1"); h.edit();
+    const last = t => h.win().all().filter(p => p.text === t).at(-1);
+    h.press(last("+").parent); assert.equal(last("-").style.fontSize, "24px"); h.press(h.tile("drifter_mm")); assert.equal(h.code(), "QB1;ctr.reminders=counterspell.31.64"); h.step(8); assert.equal(h.badge(h.counter), "2");
+    h.press(h.tile("lash_mm")); assert.equal(h.code(), "QB1;ctr.reminders=counterspell.64"); h.step(8); assert.equal(h.badge(h.counter), "1");
+    h.press(h.tile("drifter_mm")); assert.equal(h.code(), "QB1;ctr.reminders=counterspell"); assert.ok(h.text("Pick a hero")); h.step(8); assert.equal(h.badge(h.counter), null);
+    h.press(h.tile("trash")); assert.equal(h.code(), "QB1;ctr.reminders=none"); assert.ok(!h.tile("trash"));
+    h.press(h.text("+ Add Item").parent); const search = h.win().all().find(p => p.paneltype === "TextEntry" && p.events.ontextentrychange);
+    search.text = "heal"; search.fire("ontextentrychange"); assert.ok(h.tile("vitality/healbane") && !h.tile("counterspell")); h.press(h.tile("vitality/healbane"));
+    h.press(h.tile("haze_mm")); assert.equal(h.code(), "QB1;ctr.reminders=healbane.13");
+    h.press(h.text("Reset To Defaults").parent); assert.equal(h.code(), "QB1"); assert.ok(h.tile("lash_mm") && !h.tile("healbane")); noErrors(h);
+});
+
+test("an emptied list stays empty, and codes with bad reminders are cleaned", () => {
+    for (const [given, kept] of [["none", "none"], ["counterspell.31.31.9999.nosuchitem.5.counterspell.64", "counterspell.31.64"], ["nosuchitem.5", "counterspell.31"], ["31", "counterspell.31"], ["aoeroot.6", "aoeroot.6"]]) {
+        const h = reminders("QB1;ctr.reminders=" + given); h.edit(); h.click("Corner", "Top left");
+        assert.equal(h.code(), "QB1;ctr.corner=left" + (kept === "counterspell.31" ? "" : ";ctr.reminders=" + kept)); noErrors(h);
+    }
+});
+
+test("the longest possible list still fits the storage page", () => {
+    const all = shopItems.map(i => i.id.replace("upgrade_", "").replace(/_/g, "") + "." + heroes.map(p => p.id).join(".")).join(".");
+    const h = reminders("QB1;ctr.reminders=" + all); assert.ok(all.length > 4000); h.edit(); h.click("Corner", "Top left"); assert.equal(h.code(), "QB1;ctr.corner=left"); noErrors(h);
 });
 
 // ---- Saving ------------------------------------------------------------------
@@ -400,11 +468,11 @@ const play = b => { const h = setup(b); h.card(1, 80, "friend"); h.i = h.icon(1,
 const says = (h, t) => h.win().all().some(p => p.text === t);
 
 test("settings come back after the game is closed", () => {
-    const b = browser(), h = play(b); assert.ok(says(h, "Saved") || says(h, "Saving...")); h.wait(1);
+    const b = browser(), h = play(b); const quiet = p => !says(p, "Saved") && !says(p, "Saving..."); assert.ok(quiet(h)); h.wait(1); assert.ok(quiet(h));
     h.click("Width", "+"); h.click("Width", "+"); h.toggle("Shop Counter Badges"); assert.ok(says(h, "Saving...")); const before = b.saves;
-    h.wait(1); assert.ok(says(h, "Saved")); assert.equal(b.saves, before + 1); // one save for quick changes
+    h.wait(1); assert.ok(says(h, "Saved")); assert.equal(b.saves, before + 1); h.clock.now += 990; h.step(); assert.ok(says(h, "Saved")); h.clock.now += 20; h.step(); assert.ok(quiet(h)); // one save for quick changes
     assert.equal(b.data[KEY], "QB1;mhb.width=130;ctr.on=0");
-    const next = play(b); assert.equal(next.code(), "QB1;mhb.width=130;ctr.on=0"); assert.ok(says(next, "Saved"));
+    const next = play(b); assert.equal(next.code(), "QB1;mhb.width=130;ctr.on=0"); assert.ok(quiet(next));
     next.win().all().find(p => p.text === "Reset To Defaults").parent.fire("onactivate"); next.wait(1); assert.equal(b.data[KEY], "QB1;ctr.on=0");
     const entry = next.tool(0); entry.text = "QB1;mhb.gap=10"; entry.fire("oninputsubmit"); next.wait(1); assert.equal(b.data[KEY], "QB1;mhb.gap=10");
     noErrors(h); noErrors(next);
@@ -412,7 +480,7 @@ test("settings come back after the game is closed", () => {
 
 test("changes made while loading are kept, without losing the saved rest", () => {
     const b = browser({ [KEY]: "QB1;mhb.width=150;mhb.height=40" }); b.online = false; const h = play(b);
-    assert.ok(says(h, "Loading saved settings...")); h.click("Width", "-"); b.online = true; h.wait(21); h.wait(1);
+    assert.ok(!says(h, "Saving...")); h.click("Width", "-"); assert.ok(says(h, "Saving...")); b.online = true; h.wait(21); h.wait(1);
     assert.equal(b.data[KEY], "QB1;mhb.width=100;mhb.height=40"); assert.equal(h.code(), b.data[KEY]); noErrors(h);
 });
 
@@ -473,4 +541,32 @@ test("the storage page exists only while loading or saving", () => {
     assert.ok(page()); h.wait(1); h.wait(6); assert.ok(!page()); const loads = b.loads;
     h.click("Width", "+"); assert.ok(page()); h.wait(1); assert.equal(b.data[KEY], "QB1;mhb.width=120"); h.wait(6); assert.ok(!page()); assert.equal(b.loads, loads + 1);
     h.run(); assert.ok(!page()); assert.equal(b.loads, loads + 1); assert.equal(h.code(), "QB1;mhb.width=120"); noErrors(h); // HUD reload between matches
+});
+
+// ---- Hideout and odd starts --------------------------------------------------
+test("everything works when the script starts before the HUD is assembled", () => {
+    const h = shop(), box = h.map.parent, core = h.shopPanel.parent; h.hero(6, h.other); h.hero(3, h.other); const hex = h.item("Slowing Hex"), i = h.icon(106); h.map.actuallayoutwidth = 400;
+    box.parent = null; h.run(); h.step(5); assert.equal(h.log.length, 0); box.parent = core.kids.flatMap(k => k.all()).find(p => p.kids.includes(box));
+    h.step(4); assert.equal(h.badge(hex), "2"); assert.ok(shown(i)); assert.ok(h.options.FindChild("QoLBentoRow")); noErrors(h);
+});
+
+test("practice bots count without a local player slot, using the friendly team", () => {
+    const s = shop(); s.map.parent.parent.parent.parent.FindChild("TopBar").kids[0].kids.forEach(t => { t.classes.add(t.id === "TeamFriendly" ? "friend" : "enemy"); });
+    s.hero(63, "enemy"); s.hero(1, "enemy"); s.hero(2, "enemy"); s.map.parent.parent.parent.parent.all().forEach(p => p.classes.delete("LocalPlayer"));
+    const hex = s.item("Slowing Hex"); s.run(); assert.equal(s.badge(hex), "2"); noErrors(s);
+});
+
+test("with no usable top bar, the game's tooltip supplies the number", () => {
+    const h = shop(); h.map.parent.parent.parent.parent.FindChild("TopBar").DeleteAsync(); const hex = h.item("Slowing Hex"), web = h.item("Vortex Web"), strike = h.item("Phantom Strike"); h.run();
+    assert.equal(h.badge(hex), null); hex.hovered = true; const list = nest(h.hud, "Tooltip", "DisabledEnemyAbilitiesList"); nest(list, "a"); nest(list, "b"); h.step(12);
+    assert.deepEqual([hex, web, strike].map(h.badge), ["2", "2", null]); noErrors(h);
+});
+
+test("the minimap preview shows four different heroes", () => {
+    const h = match(); h.run(); h.edit(); const art = h.srcs.filter(s => /_mm_psd/.test(s)); assert.equal(art.length, 4); assert.equal(new Set(art).size, 4);
+});
+
+test("the served storage page matches the one in docs", () => {
+    const read = file => fs.readFileSync(path.join(__dirname, file), "utf8").replace(/\r\n/g, "\n");
+    assert.equal(read("storage.html"), read("docs/storage.html"));   // GitHub Pages serves the top folder
 });

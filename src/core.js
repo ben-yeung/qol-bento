@@ -9,7 +9,7 @@
 // The only online access is loading the storage page. The mod sends no input or
 // commands, and nothing about players or matches ever leaves the game.
 
-var VERSION = "v3";
+var VERSION = "v5";
 var BAKED_SETTINGS = "";            // filled in by build.py --settings
 var STORE_KEY = "QoLBentoSettings";
 var CODE_PREFIX = "QB1";
@@ -66,7 +66,8 @@ function guard(name, action) {
 // and write only what changed.
 // toggle is its on/off setting; groups are [{ title, accent, settings }], where accent
 // is a PALETTE name in window.js. Each feature gets its own section in the window.
-// Setting types: toggle, choice (options), range (min, max, step, unit), color.
+// Setting types: toggle, choice (options), range (min, max, step, unit), color,
+// reminders (reminders.js). A group with wide: true takes the full width of the window.
 var features = [];
 
 function eachSetting(visit) {
@@ -94,6 +95,7 @@ function clean(setting, value) {
     if (setting.type === "choice") {
         return setting.options.some(function (option) { return option.value === value; }) ? value : undefined;
     }
+    if (setting.type === "reminders") return cleanReminders(String(value));
     if (setting.type === "color") {
         var color = String(value).trim().toUpperCase();
         if (color.charAt(0) !== "#") color = "#" + color;

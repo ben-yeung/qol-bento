@@ -54,6 +54,7 @@ features.push((function () {
         ] }
     ];
 
+    var ICON_COLORS = { ally: "#FFEFD7", enemy: "#FF410D" };   // the game's own icon colors
     var minimap = context;
     var topBar = null;
     // Bars live in their own layer: QoL Lock rounds and clips player icons, which
@@ -414,15 +415,23 @@ features.push((function () {
         ticks = 0;
     }
 
-    // Sample icons for the settings window. Returns a function that repaints them.
+    function randomHeroes(count) {
+        var pool = HEROES.map(function (hero) { return hero.icon; }), picked = [];
+        while (picked.length < count) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+        return picked;
+    }
+
+    // Sample icons for the settings window, with different heroes each time. Returns a function that repaints them.
     function preview(parent) {
         var ICON = 48, BASE = 34;     // fits the largest bar in the strip
         var samples = [["ally", "Ally", 80], ["ally", "Ally, critical", 15], ["enemy", "Enemy", 60], ["enemy", "Enemy, critical", 15]];
-        var draw = samples.map(function (sample) {
+        var heroes = randomHeroes(samples.length);
+        var draw = samples.map(function (sample, index) {
             var side = sample[0], health = sample[2];
             var cell = css($.CreatePanel("Panel", parent, ""), { width: "25%", height: "100%", flowChildren: "none" });
             var icon = css($.CreatePanel("Panel", cell, ""), { width: ICON + "px", height: ICON + "px", borderRadius: "50%",
-                horizontalAlign: "center", verticalAlign: "bottom", marginBottom: BASE + "px", backgroundColor: "#3A2F29" });
+                horizontalAlign: "center", verticalAlign: "bottom", marginBottom: BASE + "px", backgroundColor: ICON_COLORS[side] });
+            gameImage(icon, "heroes/" + heroes[index] + "_mm", { width: "80%", height: "80%", horizontalAlign: "center", verticalAlign: "center" });
             var back = css($.CreatePanel("Panel", cell, ""), { horizontalAlign: "center", verticalAlign: "bottom" });
             var fill = css($.CreatePanel("Panel", back, ""), { height: "100%", width: health + "%", horizontalAlign: "left" });
             var name = css($.CreatePanel("Label", cell, "", { text: sample[1] }), { horizontalAlign: "center", verticalAlign: "bottom",
@@ -430,7 +439,6 @@ features.push((function () {
             return function () {
                 var style = appearance(side, health);
                 back.visible = style.shown;
-                icon.style.border = "3px solid " + style.color;
                 name.style.opacity = style.shown ? "1" : "0.4";
                 var grow = 2 * (style.border - 1), height = Math.max(MIN_FILL_PX + 2 * style.border, ICON * look.height + grow);
                 var radius = (height / 2 * look.round).toFixed(1) + "px";
