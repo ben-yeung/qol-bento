@@ -11,8 +11,8 @@ A bento box of HUD / QoL improvements for [Deadlock](https://store.steampowered.
 
 Press Esc and choose **QoL Bento** to switch features on or off, change how they look, or import and export your settings as a code.
 
-The mod only repeats what Deadlock already shows you, and never reveals hidden enemies.
-It is unofficial and not approved by Valve, so use it at your own risk.
+The mod only relays data Deadlock already provides for QoL purposes and does not introduce cheats or anything adjacent.
+This mod is unofficial and is not directly approved by Valve, so use at your own risk as Deadlock's ToS changes.
 
 ## Install
 
