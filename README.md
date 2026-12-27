@@ -96,7 +96,6 @@ python dev/extract_art.py "C:\path\to\Deadlock\game\citadel"
 
 Then open <http://localhost:8765/dev/preview.html>.
 
-GitHub Pages publishes only the `docs/` folder.
 Installed copies of the mod use `https://ben-yeung.github.io/qol-bento/storage.html`, so keep that address and its message format working.
 GitHub Pages serves it from the top-level `storage.html`, a copy of `docs/storage.html`; change both together.
 
