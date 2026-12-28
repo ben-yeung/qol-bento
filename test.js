@@ -11,13 +11,15 @@ const baked = build("--settings", "QB1;mhb.width=150;mhb.allyColor=#00FF00"), so
 
 // Counts what the script asks of the engine; that is where the time goes.
 const engine = { calls: 0 };
-const counted = o => new Proxy(o, { get(t, k) { engine.calls++; return t[k]; }, set(t, k, v) { engine.calls++; t[k] = v; return true; } });
+const counted = o => new Proxy(o, { get(t, k) { engine.calls++; if (k === "ClearPropertyFromCode") throw new Error("invalid css property name"); return t[k]; }, set(t, k, v) { engine.calls++; t[k] = v; return true; } });
 class Panel {
     constructor(type, parent, id = "", classes = "") {
-        Object.assign(this, { paneltype: type, parent, id, kids: [], ints: {}, attrs: {}, style: counted({ ClearPropertyFromCode(k) { delete this[k.replace(/-(.)/g, (_, c) => c.toUpperCase())]; } }), visible: true, valid: true });
+        Object.assign(this, { paneltype: type, parent, id, kids: [], ints: {}, attrs: {}, style: counted({}), visible: true, valid: true });
         this.classes = new Set(classes.split(" ").filter(Boolean));
         if (parent) parent.kids.push(this);
     }
+    // As in the game: this is a method of the panel, and reading it from style throws.
+    ClearPropertyFromCode(k) { this.use(); delete this.style[k.replace(/-(.)/g, (_, c) => c.toUpperCase())]; return true; }
     IsValid() { return this.valid; }
     use() { if (!this.valid) throw new Error("stale panel"); }
     Children() { this.use(); return [...this.kids]; }
@@ -183,7 +185,7 @@ test("a hidden player's health and position are never read, and nothing is logge
         trap(fill.style, "clip"); fill.GetAttributeString = () => { reads.push("attr"); return ""; };
         trap(i, "actualxoffset"); trap(i, "actualyoffset"); trap(i.style, "position");
         h.run(); h.step(400);
-        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v5\n"]);
+        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v5.1\n"]);
     }
 });
 
@@ -396,6 +398,16 @@ test("the tooltip number is refreshed on the next hover and dropped when players
     const h = shop(); const hex = h.item("Slowing Hex"), list = nest(h.hud, "Tooltip", "DisabledEnemyAbilitiesList"); nest(list, "a"); hex.hovered = true; h.run(); h.step(12);
     assert.equal(h.badge(hex), "1"); nest(list, "b"); h.step(8); assert.equal(h.badge(hex), "2");
     hex.hovered = false; h.hero(13, h.other); h.step(8); assert.equal(h.badge(hex), null); noErrors(h);
+});
+
+test("enemies count even when the game marks their slot Empty", () => {
+    const h = shop(); [6, 12].forEach(id => h.hero(id, h.other, "Empty")); const hex = h.item("Slowing Hex"); h.run(); assert.equal(h.badge(hex), "2");
+    assert.ok(h.log.some(l => /2 enemies, 4 players \(2 on our side, 2 marked empty\)/.test(l))); noErrors(h);
+});
+
+test("the next scan still works after a badge is removed", () => {
+    const h = shop(), foe = h.hero(6, h.other), hex = h.item("Slowing Hex"); h.run(); assert.equal(h.badge(hex), "1");
+    foe.slot.DeleteAsync(); h.step(8); assert.equal(h.badge(hex), null); h.hero(12, h.other); h.step(8); assert.equal(h.badge(hex), "1"); noErrors(h);
 });
 
 // ---- Custom reminders ----------------------------------------------------------

@@ -60,12 +60,13 @@ features.push((function () {
         });
     }
 
-    // Hero ids of the other team, or none while our own side is unknown.
+    // Hero ids of the other team, or none while our own side is unknown. The "Empty"
+    // class is no reason to skip a slot: the game can set it on slots with a player.
     function enemyHeroes(roster) {
         var own = roster.own || roster.friendly, ids = [];
         if (!own) return ids;
         roster.players.forEach(function (player) {
-            if (player.group === own || !alive(player.slot) || player.slot.BHasClass("Empty")) return;
+            if (player.group === own || !alive(player.slot)) return;
             var badge = child(childByClass(child(player.hero, "HeroImageArea"), "HeroIconContainer"), "HeroBadge");
             var id = alive(badge) ? Number(badge.heroid) : 0;
             if (id > 0) ids.push(id);
@@ -119,8 +120,8 @@ features.push((function () {
         if (!badge.shape) return;
         [badge.card, child(badge.card, "background")].forEach(function (panel) {
             if (!alive(panel)) return;
-            panel.style.ClearPropertyFromCode("border-radius");
-            panel.style.ClearPropertyFromCode("box-shadow");
+            panel.ClearPropertyFromCode("border-radius");
+            panel.ClearPropertyFromCode("box-shadow");
         });
         badge.shape = "";
     }
@@ -145,11 +146,11 @@ features.push((function () {
     function removeBadges(keep) {
         badges = badges.filter(function (badge) {
             if (alive(badge.panel) && alive(badge.card) && keep.indexOf(badge.card) >= 0) return true;
-            restoreRounding(badge);
             if (alive(badge.panel)) {
                 badge.panel.visible = false;
                 badge.panel.DeleteAsync(0);
             }
+            restoreRounding(badge);
             return false;
         });
     }
@@ -227,7 +228,8 @@ features.push((function () {
         });
         if (cards.length) {
             log(cards.length + " items, " + counters + " counter items, " + keep.length + " badges, " + enemies.length + " enemies, " +
-                roster.players.length + " players (" + roster.players.filter(function (player) { return player.group === (roster.own || roster.friendly); }).length + " on our side), side " + (roster.own ? "known" : roster.friendly ? "from team" : "unknown"));
+                roster.players.length + " players (" + roster.players.filter(function (player) { return player.group === (roster.own || roster.friendly); }).length + " on our side, " +
+                roster.players.filter(function (player) { return alive(player.slot) && player.slot.BHasClass("Empty"); }).length + " marked empty), side " + (roster.own ? "known" : roster.friendly ? "from team" : "unknown"));
         }
         removeBadges(keep);
     }
