@@ -15,7 +15,6 @@ features.push((function () {
     var BADGE_ID = "QoLBentoCounter";
     var SCAN_TICKS = 4;            // about twice a second, only while the shop is open
     var OVERHANG = 3;              // px past the card; its margin is 3px, so lists never cut the badge
-    var MAX_LOG_LINES = 20;
     var CARD_SHADOW = "2px 2px 12px 0px #00000077";
     var GROUPS = [
         { title: "Badge", accent: "salmon", settings: [
@@ -35,17 +34,10 @@ features.push((function () {
     var badges = [];
     var labels = new Map();        // shop card -> its name label
     var shop = null, revision = -1;
-    var ticks = 0, logLines = 0, logged = {}, hovered = "";
+    var ticks = 0, hovered = "";
     var listed = {}, listedFor = "";   // enemies per tooltip list, and the enemy team it belongs to
 
     function get(key) { return settings.get("ctr." + key); }
-
-    function log(text) {
-        if (logged[text] || logLines >= MAX_LOG_LINES) return;
-        logged[text] = true;
-        logLines++;
-        $.Msg("[QoLBento] shop: " + text + "\n");
-    }
 
     function plain(text) { return String(text || "").replace(/\s+/g, " ").trim().toLowerCase(); }
 
@@ -167,7 +159,7 @@ features.push((function () {
     }
 
     // Read the game's own tooltip while the player hovers a counter item.
-    function readTooltip(item, card, expected) {
+    function readTooltip(item, card) {
         if (!COUNTER_DATA.items[item]) return;
         if (typeof card.BHasHoverStyle !== "function" || !card.BHasHoverStyle()) return;
         if (hovered !== item) {
@@ -177,7 +169,6 @@ features.push((function () {
         var list = COUNTER_DATA.items[item][0];
         var panel = topPanel().FindChildTraverse(list === "flying" ? "DisabledEnemyFlyingAbilitiesList" : "DisabledEnemyAbilitiesList");
         var count = alive(panel) ? panel.Children().length : 0;
-        log(item + " counted " + expected + ", tooltip " + (alive(panel) ? count : "not found"));
         if (count) listed[list] = count;
     }
 
@@ -208,7 +199,7 @@ features.push((function () {
     }
 
     function scan() {
-        var roster = readRoster(child(hudCore(), "TopBar")), enemies = enemyHeroes(roster), keep = [], counters = 0;
+        var roster = readRoster(child(hudCore(), "TopBar")), enemies = enemyHeroes(roster), keep = [];
         var team = roster.players.length + ":" + enemies.slice().sort().join();
         if (team !== listedFor) {
             listed = {};
@@ -219,18 +210,12 @@ features.push((function () {
         cards.forEach(function (card) {
             var item = alive(card) ? itemOn(card) : undefined;
             if (!item) return;
-            counters++;
-            readTooltip(item, card, countFor(item, enemies));
+            readTooltip(item, card);
             var count = countFor(item, enemies);
             if (!count) return;
             keep.push(card);
             badgeOn(card, count);
         });
-        if (cards.length) {
-            log(cards.length + " items, " + counters + " counter items, " + keep.length + " badges, " + enemies.length + " enemies, " +
-                roster.players.length + " players (" + roster.players.filter(function (player) { return player.group === (roster.own || roster.friendly); }).length + " on our side, " +
-                roster.players.filter(function (player) { return alive(player.slot) && player.slot.BHasClass("Empty"); }).length + " marked empty), side " + (roster.own ? "known" : roster.friendly ? "from team" : "unknown"));
-        }
         removeBadges(keep);
     }
 

@@ -185,7 +185,7 @@ test("a hidden player's health and position are never read, and nothing is logge
         trap(fill.style, "clip"); fill.GetAttributeString = () => { reads.push("attr"); return ""; };
         trap(i, "actualxoffset"); trap(i, "actualyoffset"); trap(i.style, "position");
         h.run(); h.step(400);
-        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v5.1\n"]);
+        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v5.2\n"]);
     }
 });
 
@@ -377,10 +377,10 @@ test("badges follow recycled and new cards, and restyle at once", () => {
     b.DeleteAsync(); h.step(16); noErrors(h);
 });
 
-test("the tooltip check is logged once per item", () => {
+test("an open shop writes nothing to the game log", () => {
     const h = shop(); h.hero(6, h.other); const a = h.item("Slowing Hex"); a.hovered = true; h.run();
     nest(nest(h.hud, "Tooltip", "DisabledEnemyAbilitiesList"), "entry"); h.step(200);
-    assert.deepEqual(h.log.filter(l => /tooltip/.test(l)), ["[QoLBento] shop: upgrade_containment counted 1, tooltip 1\n"]); assert.ok(h.log.length < 22);
+    assert.deepEqual(h.log, ["[QoLBento] loaded v5.2\n"]);
 });
 
 test("the card's rounding moves to its contents so it cannot cut the badge, and comes back", () => {
@@ -402,7 +402,7 @@ test("the tooltip number is refreshed on the next hover and dropped when players
 
 test("enemies count even when the game marks their slot Empty", () => {
     const h = shop(); [6, 12].forEach(id => h.hero(id, h.other, "Empty")); const hex = h.item("Slowing Hex"); h.run(); assert.equal(h.badge(hex), "2");
-    assert.ok(h.log.some(l => /2 enemies, 4 players \(2 on our side, 2 marked empty\)/.test(l))); noErrors(h);
+    noErrors(h);
 });
 
 test("the next scan still works after a badge is removed", () => {
