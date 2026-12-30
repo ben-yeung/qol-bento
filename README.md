@@ -2,6 +2,8 @@
 
 A bento box of HUD / QoL improvements for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/).
 
+<p align="center"><img src="docs/settings.png" width="100%" alt="The QoL Bento settings window, once with Minimap Health Bars open and once with Shop Counter Badges open"></p>
+
 ## Features
 
 - **Minimap Health Bars**: health above allies and revealed enemies on the minimap, with a flashing border when critical.
