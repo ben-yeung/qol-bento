@@ -5,7 +5,7 @@ body{margin:0;background:#33413a;overflow:hidden;font:600 17px "Segoe UI",sans-s
 #stage{width:1920px;height:1080px;position:relative;transform-origin:0 0;background:linear-gradient(90deg,#0b0b0b,#2b3a33 40%,#1c1a16)}
 .p{box-sizing:border-box;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);position:relative;min-width:0;overflow:hidden}
 .p>*{grid-area:1/1}.p.right{display:flex;flex-direction:row}.p.down{display:flex;flex-direction:column}.p.right-wrap{display:flex;flex-flow:row wrap}.p.right>*,.p.down>*,.p.right-wrap>*{flex:none}
-input.p{font:inherit;outline:0}button.p{font:inherit;background:none;border:0;padding:0;text-align:left}
+textarea.p{font:inherit;outline:0;resize:none;white-space:nowrap}button.p{font:inherit;background:none;border:0;padding:0;text-align:left}
 </style><div id="stage"></div>
 <script>
 // Stand-in for the game's UI: maps the Panorama styles the mod uses onto CSS.
@@ -13,7 +13,7 @@ const align={left:"start",top:"start",center:"center",right:"end",bottom:"end"},
 const color=v=>String(v);
 class Panel{
  constructor(type,parent,id="",o={}){this.paneltype=type;this.parent=parent;this.id=id;this.kids=[];this.attrs={};this.ok=true;this.cls=new Set();
-  const e=this.el=document.createElement(type==="TextEntry"?"input":type==="Image"?"img":type==="Button"?"button":"div");e.className="p";e.panel=this;(parent?parent.el:stage).append(e);
+  const e=this.el=document.createElement(type==="TextEntry"?"textarea":type==="Image"?"img":type==="Button"?"button":"div");e.className="p";e.panel=this;(parent?parent.el:stage).append(e);
   if(!parent||parent.fill)e.style.cssText+="width:fit-content;height:fit-content;justify-self:start;align-self:start";else{e.style.justifySelf="start";e.style.alignSelf="start"}
   if(parent)parent.kids.push(this);if(o.text!==undefined)this.text=o.text;if(o.src){e.src=o.src.replace(/.*qol_bento\/(.*)\.vsvg/,"../images/$1.svg").replace(/s2r:\/\/panorama\/images\/(.*)_psd\.vtex/,"art/$1.png");e.style.objectFit=o.scaling==="cover"?"cover":"contain"}const me=this;
   this.style=new Proxy({},{set(t,k,v){t[k]=v;const s=e.style;v=color(v);

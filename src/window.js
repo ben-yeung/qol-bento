@@ -12,6 +12,7 @@ var TITLE_FONT = "VALVEPulp, Noto Sans, sans-serif";
 var WINDOW_ID = "QoLBentoWindow";
 var SWATCHES = ["#FFFFFF", "#7FE0A0", "#5AB4FF", "#B98CFF", "#FFC400", "#FF4545", "#000000"];
 var IMAGES = "s2r://panorama/images/qol_bento/";
+var BODY_HEIGHT = 860, BODY_HEIGHT_WITH_CODE = 764;   // the whole window has to fit a 1080 high screen
 var CONTENT_WIDTH = 960, SCROLL_GUTTER = 16, COLUMN_WIDTH = 462, LABEL_WIDTH = 140, ROW_HEIGHT = 38, GAP = 12;
 
 function box(parent, styles, id) {
@@ -49,6 +50,11 @@ function textEntry(parent, styles, submit) {
         backgroundColor: PALETTE.well, border: "1px solid " + FAINT, borderRadius: "6px", verticalAlign: "center" });
     entry.maxchars = 4000;
     entry.SetPanelEvent("oninputsubmit", function () { guard("settings", submit); });
+    // The text is drawn by a label inside, which other styles can color on their own.
+    ["TextEntryContents", "Contents"].forEach(function (id) {
+        var contents = entry.FindChildTraverse(id);
+        if (alive(contents)) contents.style.color = TEXT;
+    });
     return css(entry, styles);
 }
 
@@ -245,6 +251,7 @@ function codeTools(buttons, holder) {
         }
         mode = mode === next ? "" : next;
         row = mode ? codeRow(holder, mode) : null;
+        bento.body.style.maxHeight = (mode ? BODY_HEIGHT_WITH_CODE : BODY_HEIGHT) + "px";
         repaints.forEach(function (repaint) { repaint(); });
     }
     repaints = ["import", "export"].map(function (name) {
@@ -253,12 +260,25 @@ function codeTools(buttons, holder) {
     });
 }
 
+// The game does not draw a run of text that is wider than its box, and codes have no
+// spaces. Importing ignores spaces, so add some for the text to wrap at.
+var TOO_LONG = /\S{81}/;
+function spacedCode(code) {
+    if (!TOO_LONG.test(code)) return code;
+    return code.replace(/\s+/g, "").replace(/;(?=.)/g, "; ").replace(/(\d\.)(?=[a-z])/g, "$1 ")
+        .replace(/(\S{80})(?=\S)/g, "$1 ");
+}
+
 function codeRow(parent, mode) {
     var exporting = mode === "export", hint = exporting ? "Press Ctrl+C to copy." : "Paste a code with Ctrl+V, then apply.";
-    var row = box(parent, { width: CONTENT_WIDTH + "px", height: "48px", flowChildren: "right", backgroundColor: PALETTE.section, borderRadius: "10px",
-        padding: "0px 12px 0px 14px", marginBottom: GAP + "px" });
-    label(row, exporting ? "Export Settings" : "Import Settings", { fontFamily: TITLE_FONT, fontSize: "19px", marginRight: "14px" });
-    var entry = textEntry(row, { width: exporting ? "400px" : "300px" }, apply), status;
+    var row = box(parent, { width: CONTENT_WIDTH + "px", height: "fit-children", flowChildren: "down", backgroundColor: PALETTE.section, borderRadius: "10px",
+        padding: "0px 14px 14px 14px", marginBottom: GAP + "px" });
+    var head = box(row, { width: "100%", height: "46px" }), words = box(head, { height: "100%", flowChildren: "right" });
+    label(words, exporting ? "Export Settings" : "Import Settings", { fontFamily: TITLE_FONT, fontSize: "19px", marginRight: "14px" });
+    var status = label(words, hint, { fontSize: "15px", color: MUTED });
+    var entry = textEntry(row, { width: "100%", height: "104px", padding: "8px 10px 8px 10px", whiteSpace: "normal", overflow: "squish scroll" }, apply);
+    entry.multiline = true;
+    entry.maxchars = 6000;     // a full code plus its spaces
     function show(text, color) {
         status.text = text;
         status.style.color = color;
@@ -268,12 +288,21 @@ function codeRow(parent, mode) {
         var applied = importSettings(entry.text);
         show(applied ? "Applied." : "That is not a QoL Bento code.", applied ? PALETTE.nori : PALETTE.salmon);
     }
-    if (!exporting) textButton(row, "Apply", apply);
-    status = label(row, hint, { fontSize: "15px", color: MUTED, marginLeft: "14px" });
+    if (!exporting) textButton(box(head, { height: "100%", horizontalAlign: "right" }), "Apply", apply);
     if (exporting) {
-        var showCode = function () { if (alive(entry)) entry.text = encodeSettings(); };
+        var showCode = function () { if (alive(entry)) entry.text = spacedCode(encodeSettings()); };
         showCode();
         bento.exported = showCode;     // keep it current while settings change
+    } else {
+        entry.SetPanelEvent("ontextentrychange", function () {
+            if (!TOO_LONG.test(entry.text)) return;
+            // Wait for the paste to finish before changing the text.
+            $.Schedule(0, function () {
+                guard("settings", function () {
+                    if (alive(entry) && TOO_LONG.test(entry.text)) entry.text = spacedCode(entry.text);
+                });
+            });
+        });
     }
     guard("focus", function () {
         entry.SetFocus();
@@ -307,8 +336,11 @@ function openWindow(menu) {
         return image(panel, "close", 22, { horizontalAlign: "center" });
     });
 
-    // Scrolls once several features are open.
-    var body = box(panel, { width: CONTENT_WIDTH + SCROLL_GUTTER + "px", height: "fit-children", maxHeight: "860px", flowChildren: "down", overflow: "squish scroll" });
+    // Scrolls once several features are open. It has to take the mouse itself, or the
+    // wheel only works over the buttons inside it.
+    var body = box(panel, { width: CONTENT_WIDTH + SCROLL_GUTTER + "px", height: "fit-children", maxHeight: BODY_HEIGHT + "px", flowChildren: "down", overflow: "squish scroll" });
+    body.hittest = true;
+    bento.body = body;
     features.forEach(function (feature) { featureSection(body, feature); });
     tickWindow();
 }

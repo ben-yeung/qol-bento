@@ -9,7 +9,7 @@
 // The only online access is loading the storage page. The mod sends no input or
 // commands, and nothing about players or matches ever leaves the game.
 
-var VERSION = "v5.2";
+var VERSION = "v5.3";
 var BAKED_SETTINGS = "";            // filled in by build.py --settings
 var STORE_KEY = "QoLBentoSettings";
 var CODE_PREFIX = "QB1";

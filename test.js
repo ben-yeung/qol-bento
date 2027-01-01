@@ -185,7 +185,7 @@ test("a hidden player's health and position are never read, and nothing is logge
         trap(fill.style, "clip"); fill.GetAttributeString = () => { reads.push("attr"); return ""; };
         trap(i, "actualxoffset"); trap(i, "actualyoffset"); trap(i.style, "position");
         h.run(); h.step(400);
-        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v5.2\n"]);
+        assert.deepEqual(reads, [], hide); assert.deepEqual(h.log, ["[QoLBento] loaded v5.3\n"]);
     }
 });
 
@@ -380,7 +380,7 @@ test("badges follow recycled and new cards, and restyle at once", () => {
 test("an open shop writes nothing to the game log", () => {
     const h = shop(); h.hero(6, h.other); const a = h.item("Slowing Hex"); a.hovered = true; h.run();
     nest(nest(h.hud, "Tooltip", "DisabledEnemyAbilitiesList"), "entry"); h.step(200);
-    assert.deepEqual(h.log, ["[QoLBento] loaded v5.2\n"]);
+    assert.deepEqual(h.log, ["[QoLBento] loaded v5.3\n"]);
 });
 
 test("the card's rounding moves to its contents so it cannot cut the badge, and comes back", () => {
@@ -410,8 +410,27 @@ test("the next scan still works after a badge is removed", () => {
     foe.slot.DeleteAsync(); h.step(8); assert.equal(h.badge(hex), null); h.hero(12, h.other); h.step(8); assert.equal(h.badge(hex), "1"); noErrors(h);
 });
 
+test("the wheel scrolls anywhere over the settings, and codes wrap in a readable box", () => {
+    const h = match(); h.run(); h.open(); const scrollers = h.win().all().filter(p => /scroll/.test(p.style.overflow || ""));
+    assert.equal(scrollers.length, 1); assert.equal(scrollers[0].hittest, true);
+    for (const n of [0, 1]) {
+        const entry = h.tool(n); assert.equal(entry.multiline, true); assert.equal(entry.style.whiteSpace, "normal"); assert.equal(entry.style.color, "#F3EAD8");
+    }
+    const entry = h.tool(0); entry.text = "QB1;mhb.wid\nth=120\n"; h.win().all().find(p => p.text === "Apply").parent.fire("onactivate"); h.step(); assert.equal(h.code(), "QB1;mhb.width=120"); noErrors(h);
+});
+
+test("long codes get spaces to wrap at, and still import", () => {
+    const list = "reducedebuffduration.1.2.10.15.19.27.52.58.64.67.84.88.targetstun.2.3.8.11.12.17.31.35.60.78.81.87.88.healbane.1.4";
+    const code = "QB1;mhb.width=120;ctr.reminders=" + list, h = match(); h.run(); h.open();
+    const entry = h.tool(0); entry.text = code; entry.fire("ontextentrychange"); h.step();
+    assert.ok(/ targetstun/.test(entry.text)); assert.ok(!/\S{81}/.test(entry.text)); assert.equal(entry.text.replace(/ /g, ""), code);
+    h.win().all().find(p => p.text === "Apply").parent.fire("onactivate"); h.step(); assert.equal(h.code(), code);
+    const out = h.tool(1); assert.ok(!/\S{81}/.test(out.text)); assert.equal(out.text.replace(/ /g, ""), code);
+    const other = h.tool(0); other.text = "x".repeat(300); other.fire("ontextentrychange"); h.step(); assert.ok(!/\S{81}/.test(other.text)); noErrors(h);
+});
+
 // ---- Custom reminders ----------------------------------------------------------
-const LASH = 31, DRIFTER = 64;
+const LASH = 31, DRIFTER = 64, ONLY_LASH = "QB1;ctr.reminders=counterspell.31";
 function reminders(code) {
     const h = shop(); if (code) h.hud.attrs.QoLBentoSettings = code; h.counter = h.item("Contresort"); h.run();
     h.tile = (part, n = 0) => h.win().all().filter(p => p.paneltype === "Button" && p.kids.length && h.srcOf(p)?.includes(part))[n];
@@ -420,8 +439,18 @@ function reminders(code) {
     return h;
 }
 
-test("Counterspell reminds against Lash by default, and only as an enemy", () => {
-    const h = reminders(); assert.equal(h.badge(h.counter), null); h.hero(DRIFTER, h.other); h.step(8); assert.equal(h.badge(h.counter), null);
+test("the default list is valid, in its stored form, and covers every hero", () => {
+    const h = reminders(); h.edit(); h.click("Corner", "Top left"); assert.equal(h.code(), "QB1;ctr.corner=left");
+    const text = /DEFAULT_REMINDERS = \[([^\]]*)\]/.exec(fs.readFileSync(path.join(__dirname, "src/shop_counters.js"), "utf8"))[1].match(/"[^"]+"/g).map(JSON.parse).join(".");
+    const codes = [...shopItems].map(i => i.id.replace("upgrade_", "").replace(/_/g, "")), parts = text.split("."), ids = parts.filter(p => /^\d+$/.test(p)).map(Number);
+    assert.deepEqual(parts.filter(p => !/^\d+$/.test(p) && !codes.includes(p)), []); assert.deepEqual([...heroes].filter(p => !ids.includes(p.id)).map(p => p.name), []);
+    assert.deepEqual(ids.filter(id => !heroes.some(p => p.id === id)), []); assert.ok(!Object.keys(counterData.items).some(i => parts.includes(i.replace("upgrade_", "").replace(/_/g, ""))));
+    // Importing the same list by hand counts as the default, so it is not stored twice.
+    const same = reminders("QB1;ctr.reminders=" + text); same.edit(); same.click("Corner", "Top left"); assert.equal(same.code(), "QB1;ctr.corner=left"); noErrors(h);
+});
+
+test("Counterspell reminds against Lash, and only as an enemy", () => {
+    const h = reminders(ONLY_LASH); assert.equal(h.badge(h.counter), null); h.hero(DRIFTER, h.other); h.step(8); assert.equal(h.badge(h.counter), null);
     h.hero(LASH, "friend"); h.step(8); assert.equal(h.badge(h.counter), null);
     h.hero(LASH, h.other); h.step(8); assert.equal(h.badge(h.counter), "1"); noErrors(h);
 });
@@ -434,7 +463,7 @@ test("each reminded enemy adds one, and nobody counts twice", () => {
 });
 
 test("heroes and items can be added and removed in the window", () => {
-    const h = reminders(); [LASH, DRIFTER].forEach(id => h.hero(id, h.other)); h.step(8); assert.equal(h.badge(h.counter), "1"); h.edit();
+    const h = reminders(ONLY_LASH); [LASH, DRIFTER].forEach(id => h.hero(id, h.other)); h.step(8); assert.equal(h.badge(h.counter), "1"); h.edit();
     const last = t => h.win().all().filter(p => p.text === t).at(-1);
     h.press(last("+").parent); assert.equal(last("-").style.fontSize, "24px"); h.press(h.tile("drifter_mm")); assert.equal(h.code(), "QB1;ctr.reminders=counterspell.31.64"); h.step(8); assert.equal(h.badge(h.counter), "2");
     h.press(h.tile("lash_mm")); assert.equal(h.code(), "QB1;ctr.reminders=counterspell.64"); h.step(8); assert.equal(h.badge(h.counter), "1");
@@ -443,13 +472,13 @@ test("heroes and items can be added and removed in the window", () => {
     h.press(h.text("+ Add Item").parent); const search = h.win().all().find(p => p.paneltype === "TextEntry" && p.events.ontextentrychange);
     search.text = "heal"; search.fire("ontextentrychange"); assert.ok(h.tile("vitality/healbane") && !h.tile("counterspell")); h.press(h.tile("vitality/healbane"));
     h.press(h.tile("haze_mm")); assert.equal(h.code(), "QB1;ctr.reminders=healbane.13");
-    h.press(h.text("Reset To Defaults").parent); assert.equal(h.code(), "QB1"); assert.ok(h.tile("lash_mm") && !h.tile("healbane")); noErrors(h);
+    h.press(h.text("Reset To Defaults").parent); assert.equal(h.code(), "QB1"); assert.ok(h.tile("trash", 12) && !h.tile("trash", 13)); noErrors(h);   // the 13 default items
 });
 
 test("an emptied list stays empty, and codes with bad reminders are cleaned", () => {
-    for (const [given, kept] of [["none", "none"], ["counterspell.31.31.9999.nosuchitem.5.counterspell.64", "counterspell.31.64"], ["nosuchitem.5", "counterspell.31"], ["31", "counterspell.31"], ["aoeroot.6", "aoeroot.6"]]) {
+    for (const [given, kept] of [["none", "none"], ["counterspell.31.31.9999.nosuchitem.5.counterspell.64", "counterspell.31.64"], ["nosuchitem.5", null], ["31", null], ["aoeroot.6", "aoeroot.6"]]) {
         const h = reminders("QB1;ctr.reminders=" + given); h.edit(); h.click("Corner", "Top left");
-        assert.equal(h.code(), "QB1;ctr.corner=left" + (kept === "counterspell.31" ? "" : ";ctr.reminders=" + kept)); noErrors(h);
+        assert.equal(h.code(), "QB1;ctr.corner=left" + (kept === null ? "" : ";ctr.reminders=" + kept)); noErrors(h);
     }
 });
 
