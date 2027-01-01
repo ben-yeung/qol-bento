@@ -16,6 +16,23 @@ features.push((function () {
     var SCAN_TICKS = 4;            // about twice a second, only while the shop is open
     var OVERHANG = 3;              // px past the card; its margin is 3px, so lists never cut the badge
     var CARD_SHADOW = "2px 2px 12px 0px #00000077";
+    // The list players start with, so that every hero has at least one reminder. Hero
+    // ids are in HEROES. Slowing Hex and others the game lists itself need no entry.
+    var DEFAULT_REMINDERS = [
+        "reducedebuffduration.1.2.10.15.19.27.52.58.64.67.84.88",      // Dispel Magic
+        "targetstun.2.3.8.11.12.17.31.35.60.78.81.87.88",              // Knockdown
+        "spellbreaker.10.16.17.19.27.31.60.63.77.81",
+        "healbane.1.4.6.12.19.66.76.79.87",
+        "targetedsilence.4.12.16.35.50.63.67",                         // Silence Wave
+        "counterspell.1.15.20.31.69.77.79",
+        "rupture.4.6.18.66.84",                                        // Decay
+        "metalskin.7.13.25.58.65",
+        "meleerebuttal.6.16.35.72.88",
+        "toxicbullets.6.18.66.79",
+        "greaterwitheringwhip.7.64.65.80",                             // Disarming Hex
+        "rescuebeam.11.14",
+        "debuffreducer.85.86"
+    ].join(".");
     var GROUPS = [
         { title: "Badge", accent: "salmon", settings: [
             { key: "color", type: "color", label: "Badge color", value: "#FF4545" },
@@ -25,7 +42,7 @@ features.push((function () {
                 { value: "left", label: "Top left" }, { value: "right", label: "Top right" }] }
         ] },
         { title: "Custom Reminders", accent: "egg", wide: true, settings: [
-            { key: "reminders", type: "reminders", value: "counterspell.31" }   // against Lash
+            { key: "reminders", type: "reminders", value: DEFAULT_REMINDERS }
         ] }
     ];
 

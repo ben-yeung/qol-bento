@@ -137,10 +137,10 @@ CONTROLS.reminders = function (parent, key, setting, accent) {
         row.panel = box(rowList, { width: "100%", height: "fit-children", flowChildren: "down", borderTop: "1px solid " + FAINT });
         var line = box(row.panel, { width: "100%", height: "fit-children", flowChildren: "right", padding: "8px 0px 4px 0px" });
         gameImage(line, item.art, { width: "44px", height: "44px", borderRadius: "6px", marginRight: "12px" });
-        var text = box(line, { width: "180px", height: "44px", flowChildren: "down" });
+        var text = box(line, { width: "156px", height: "44px", flowChildren: "down" });
         label(text, gameName(item.id, item.name), { width: "100%", fontSize: "17px", height: "24px", whiteSpace: "nowrap", textOverflow: "shrink" });
         var hint = hoverHint(label(text, "", { width: "100%", fontSize: "14px", height: "20px", color: MUTED, whiteSpace: "nowrap", textOverflow: "shrink" }));
-        var holder = box(line, { width: "620px", height: "fit-children" }), icons = null;
+        var holder = box(line, { width: "644px", height: "fit-children" }), icons = null;
         iconButton(line, function () { deleteItem(item); }, function (panel) { return image(panel, "trash", 22, { horizontalAlign: "center" }); });
 
         function drawHeroes(heroes) {

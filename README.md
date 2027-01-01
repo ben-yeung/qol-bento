@@ -10,6 +10,7 @@ A bento box of HUD / QoL improvements for [Deadlock](https://store.steampowered.
 - **Shop Counter Badges**: a number on Slowing Hex, Vortex Web, Capacitor and Phantom Strike showing how many enemies they counter.
 - **Custom Reminders**: pick any shop item and the heroes you want to buy it against, such as Counterspell against Lash.
   Each of those heroes on the enemy team adds 1 to the item's badge.
+  A starter list covers every hero, and you can change all of it.
 
 Press Esc and choose **QoL Bento** to switch features on or off, change how they look, or import and export your settings as a code.
 
@@ -95,5 +96,6 @@ It needs the [GitHub CLI](https://cli.github.com/), signed in.
 Licensed under the [Apache License 2.0](LICENSE).
 The minimap health logic is adapted from [QoL Lock](https://github.com/civo7/QOLLOCK).
 The idea for saving settings comes from its storage bridge by Predi_i, Hanturaya and BubbleGumXD.
+The starter list of reminders is based on the counter guides at [Deadlock Item Builder](https://deadlockitembuilder.com/counter-item-helper), edited by hand.
 See [NOTICE](NOTICE) for full credits.
 Deadlock belongs to Valve.
